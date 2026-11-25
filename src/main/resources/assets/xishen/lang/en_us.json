@@ -87,5 +87,6 @@
   "path.xishen.chang.source": "Kill while sneaking (+5)",
   "gui.xishen.paths.source": "Source: %s",
   "gui.xishen.paths.prof": "Proficiency %s / %s",
-  "gui.xishen.paths.plus.tip": "Spend 1 point for +10 proficiency\n(max %s, one tier per %s)"
+  "gui.xishen.paths.plus.tip": "Spend 1 point for +10 proficiency\n(free in creative; max %s, one tier per %s)",
+  "gui.xishen.paths.points.creative": "Points: creative, unlimited"
 }

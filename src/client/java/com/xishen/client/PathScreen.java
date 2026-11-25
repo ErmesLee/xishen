@@ -86,7 +86,10 @@ public class PathScreen extends Screen {
 
 		PathData data = clientData();
 		PathType hovered = null;
-		String points = Component.translatable("gui.xishen.paths.points", data.points()).getString();
+		boolean creative = Minecraft.getInstance().player != null && Minecraft.getInstance().player.isCreative();
+		String points = creative
+				? Component.translatable("gui.xishen.paths.points.creative").getString()
+				: Component.translatable("gui.xishen.paths.points", data.points()).getString();
 		graphics.drawString(this.font, points, left + 10, top + PANEL_H - 20, 0xC8C8C8, false);
 
 		for (PathType type : PathType.ALL) {
@@ -139,7 +142,7 @@ public class PathScreen extends Screen {
 
 			Button plus = this.plusButtons.get(type);
 			if (plus != null) {
-				plus.active = data.points() > 0 && proficiency < PathType.MAX_PROFICIENCY;
+				plus.active = (creative || data.points() > 0) && proficiency < PathType.MAX_PROFICIENCY;
 			}
 		}
 

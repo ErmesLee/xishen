@@ -40,17 +40,29 @@ public final class PathNetworking {
 				context.server().execute(() -> spend(context.player(), payload.pathId())));
 	}
 
-	/** 服务端校验：有剩余点数、熟练度没满、神道存在 → 扣 1 点加点、熟练度 +10 */
+	/**
+	 * 服务端校验：神道存在、熟练度没满 → 熟练度 +10。
+	 *
+	 * <p>**创造模式不消耗加点**（等价于无限加点），方便测试；
+	 * 生存模式则要求还有剩余加点，并扣掉 1 点。
+	 */
 	private static void spend(ServerPlayer player, String pathId) {
 		PathType type = PathType.byId(pathId);
 		if (type == null) {
 			return;
 		}
 		PathData data = PathAttachments.get(player);
-		if (data.points() <= 0 || data.proficiency(type) >= PathType.MAX_PROFICIENCY) {
+		if (data.proficiency(type) >= PathType.MAX_PROFICIENCY) {
 			return;
 		}
-		PathData updated = data.addProficiency(type, PathValues.PROFICIENCY_PER_POINT).withPoints(data.points() - 1);
+		boolean creative = player.isCreative();
+		if (!creative && data.points() <= 0) {
+			return;
+		}
+		PathData updated = data.addProficiency(type, PathValues.PROFICIENCY_PER_POINT);
+		if (!creative) {
+			updated = updated.withPoints(updated.points() - 1);
+		}
 		PathAttachments.set(player, updated);
 	}
 }
