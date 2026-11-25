@@ -58,6 +58,7 @@ public class PathScreen extends Screen {
 			Button plus = Button.builder(Component.literal("+"), button ->
 					ClientPlayNetworking.send(new PathNetworking.SpendPoint(type.id())))
 					.bounds(x + 136, y + 5, 18, 18)
+					.tooltip(plusTooltip())
 					.build();
 			this.plusButtons.put(type, plus);
 			this.addRenderableWidget(plus);
@@ -156,6 +157,12 @@ public class PathScreen extends Screen {
 	}
 
 	/** 这里只是占位，方便以后加"悬停条件"，现在始终显示 */
+	private static net.minecraft.client.gui.components.Tooltip plusTooltip() {
+		return net.minecraft.client.gui.components.Tooltip.create(
+				Component.translatable("gui.xishen.paths.plus.tip",
+						PathType.MAX_PROFICIENCY, PathType.PROFICIENCY_PER_LEVEL));
+	}
+
 	private static boolean plusTooltipExpired(PathType type, PathData data) {
 		return true;
 	}

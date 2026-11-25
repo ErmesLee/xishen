@@ -86,5 +86,6 @@
   "path.xishen.dao.source": "Open chests / barrels (+1)",
   "path.xishen.chang.source": "Kill while sneaking (+5)",
   "gui.xishen.paths.source": "Source: %s",
-  "gui.xishen.paths.prof": "Proficiency %s / %s"
+  "gui.xishen.paths.prof": "Proficiency %s / %s",
+  "gui.xishen.paths.plus.tip": "Spend 1 point for +10 proficiency\n(max %s, one tier per %s)"
 }
