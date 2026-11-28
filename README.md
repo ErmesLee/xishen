@@ -1,6 +1,6 @@
 # 戏神（Xishen）— Minecraft 1.21.1 / Fabric 模组工程
 
-工程位置：`D:\code\MC mod\xishen`（VS Code 用 **`D:\code`** 作为根目录打开，这个工程是里面的子文件夹）。
+工程位置：`D:\code\MCmod\xishen`（VS Code 用 **`D:\code`** 作为根目录打开，这个工程是里面的子文件夹）。
 
 | 项目 | 值 |
 | --- | --- |
@@ -36,7 +36,7 @@
 ## 二、目录结构与各文件用途
 
 ```
-MC mod\
+MCmod\
 ├─ src\
 │  ├─ main\
 │  │  ├─ java\com\xishen\
@@ -432,7 +432,7 @@ MC mod\
 **编译 / 打包**
 
 ```powershell
-cd "D:\code\MC mod\xishen"
+cd "D:\code\MCmod\xishen"
 .\gradlew.bat build
 ```
 
@@ -536,7 +536,7 @@ VS Code 里也可以 `Ctrl+Shift+P` → `Tasks: Run Task` → `MC mod: build（�
 常用命令：
 
 ```powershell
-cd "D:\code\MC mod\xishen"
+cd "D:\code\MCmod\xishen"
 git status          # 看改了什么
 git add -A
 git commit -m "说明"
