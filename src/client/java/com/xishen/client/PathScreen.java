@@ -86,6 +86,24 @@ public class PathScreen extends Screen {
 
 		PathData data = clientData();
 		PathType hovered = null;
+		// 总览：已激活几条 / 总熟练度 / 平均阶数
+		int activatedCount = 0;
+		int totalProficiency = 0;
+		int totalLevel = 0;
+		for (PathType t : PathType.ALL) {
+			int prof = data.proficiency(t);
+			totalProficiency += prof;
+			totalLevel += data.level(t);
+			if (prof >= PathType.ACTIVATION_PROFICIENCY) {
+				activatedCount++;
+			}
+		}
+		String summary = Component.translatable("gui.xishen.paths.summary",
+				activatedCount, PathType.COUNT,
+				totalProficiency, PathType.MAX_PROFICIENCY * PathType.COUNT,
+				String.format("%.1f", totalLevel / (double) PathType.COUNT)).getString();
+		graphics.drawCenteredString(this.font, summary, this.width / 2, top + 20, 0xA8C0D8);
+
 		boolean creative = Minecraft.getInstance().player != null && Minecraft.getInstance().player.isCreative();
 		String points = creative
 				? Component.translatable("gui.xishen.paths.points.creative").getString()

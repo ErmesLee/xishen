@@ -88,5 +88,6 @@
   "gui.xishen.paths.source": "来源：%s",
   "gui.xishen.paths.prof": "熟练度 %s / %s",
   "gui.xishen.paths.plus.tip": "消耗 1 点加点，熟练度 +10\n（创造模式下不消耗；上限 %s，每 %s 一阶）",
-  "gui.xishen.paths.points.creative": "加点：创造模式，无限"
+  "gui.xishen.paths.points.creative": "加点：创造模式，无限",
+  "gui.xishen.paths.summary": "已激活 %s / %s　总熟练度 %s / %s　平均 %s 阶"
 }
