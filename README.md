@@ -16,6 +16,21 @@
 
 ---
 
+## 〇、目录与路径约定（2026-11-28 起）
+
+```
+D:\code\
+├─ .vscode\                 ← 工作区级配置（F5、任务；以后多个模组共用这一份）
+└─ MCmod\                   ← 容器目录（可以放多个模组工程）
+   └─ xishen\               ← 戏神工程：git 仓库根、gradlew、run、README 都在这里
+```
+
+- 工程路径：`D:\code\MCmod\xishen`
+- VS Code 里的路径写法：`${workspaceFolder}\MCmod\xishen\...`
+- F5 配置名：`xishen: 客户端` / `xishen: 服务端`；任务名也都是 `xishen: build / runClient / runServer / ...`
+- 以后新增模组：建 `D:\code\MCmod\<模组名>\` 独立工程，再在 `D:\code\.vscode` 里加对应的一套 F5 配置与任务
+- **改容器目录名或把工程挪位置时**，必须同时改：`.vscode\launch.json`（cwd + classpath 绝对路径）、`.vscode\tasks.json`（cwd）、本 README 的路径说明
+
 ## 一、环境清单
 
 | 组件 | 位置 / 版本 | 说明 |
