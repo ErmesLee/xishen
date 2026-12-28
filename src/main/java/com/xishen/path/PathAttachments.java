@@ -15,12 +15,13 @@ public final class PathAttachments {
 	private PathAttachments() {
 	}
 
-	public static final AttachmentType<PathData> PATH_DATA = AttachmentRegistry.<PathData>builder()
-			.persistent(PathData.CODEC)
-			.copyOnDeath()
-			.syncWith(PathData.STREAM_CODEC, AttachmentSyncPredicate.all())
-			.initializer(PathData::empty)
-			.buildAndRegister(XishenMod.id("path_data"));
+	public static final AttachmentType<PathData> PATH_DATA = AttachmentRegistry.create(
+			XishenMod.id("path_data"),
+			builder -> builder
+					.persistent(PathData.CODEC)
+					.copyOnDeath()
+					.syncWith(PathData.STREAM_CODEC, AttachmentSyncPredicate.all())
+					.initializer(PathData::empty));
 
 	public static void register() {
 		// 触发类加载

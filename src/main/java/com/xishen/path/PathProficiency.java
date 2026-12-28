@@ -1,61 +1,49 @@
 package com.xishen.path;
 
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
+import net.fabricmc.fabric.api.entity.event.v1.ServerPlayerEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 import net.fabricmc.fabric.api.event.player.PlayerBlockBreakEvents;
 import net.fabricmc.fabric.api.event.player.UseBlockCallback;
-import net.fabricmc.fabric.api.event.player.UseEntityCallback;
-import net.fabricmc.fabric.api.event.player.UseItemCallback;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceKey;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.stats.Stats;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
-import net.minecraft.world.InteractionResultHolder;
-import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
-import net.minecraft.world.entity.TamableAnimal;
-import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Items;
-import net.minecraft.world.level.Level;
 import net.minecraft.world.level.biome.Biome;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.BrewingStandBlock;
 import net.minecraft.world.level.block.CropBlock;
 import net.minecraft.world.level.block.EnchantingTableBlock;
-import net.minecraft.world.level.block.entity.BlockEntity;
-import net.minecraft.world.phys.BlockHitResult;
-import net.minecraft.world.phys.EntityHitResult;
 
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 
 /**
- * 职业熟练度的获取（行为 → 神道）。数值都是框架占位，规则定了再调。
+ * 职业熟练度的获取（行为 → 神道）。数值集中在 {@link PathValues}。
  *
  * <pre>
  *   挖方块            → 力 +1
- *   收割作物          → 黄 +1
- *   与村民交易        → 黄 +2      （按"与村民交易次数"统计的增量）
- *   击杀生物          → 兵 +3
- *   潜行击杀          → 娼 +5      （娼 = 刺客）
- *   合成物品          → 巧 +2      （ResultSlot mixin）
- *   放置方块          → 巧 +1
- *   放置红石元件      → 弈 +1
- *   使用末影之眼      → 卜 +3
- *   首次到新群系      → 卜 +2
- *   放置画作          → 青 +3      （青 = 丹青 / 画家）
- *   附魔台            → 书 +2
- *   酿造台            → 巫 +2
- *   开箱子 / 木桶     → 盗 +1
- *   驯服动物          → 偶 +2
- *   吃东西            → 医 +2
+ *   收割成熟作物      → 黄 +1
+ *   与村民交易        → 黄 +2      （按交易统计增量）
+ *   普通击杀生物      → 兵 +3
+ *   潜行击杀生物      → 娼 +5
+ *   合成物品          → 巧 +2      （ResultSlotMixin）
+ *   真实放置方块      → 巧 +1      （BlockItemPlaceMixin）
+ *   放置红石元件      → 弈 +1      （BlockItemPlaceMixin）
+ *   成功投掷末影之眼  → 卜 +3      （EnderEyeUseMixin）
+ *   进入新群系        → 卜 +2
+ *   真实放置画作      → 青 +3      （HangingEntityPlaceMixin）
+ *   使用附魔台        → 书 +2
+ *   使用酿造台        → 巫 +2
+ *   打开箱子 / 木桶   → 盗 +1
+ *   真正驯服动物      → 偶 +2      （TamableAnimalTameMixin）
+ *   吃完食物          → 医 +2      （LivingEntityEatMixin）
  *   音符盒 / 唱片机   → 戏 +2
  * </pre>
  */
@@ -66,8 +54,7 @@ public final class PathProficiency {
 	private static final Map<UUID, Integer> LAST_TRADE_COUNT = new HashMap<>();
 	private static final Map<UUID, String> LAST_BIOME = new HashMap<>();
 
-
-	/** 服务端：给玩家某条神道加熟练度（超过上限会截断） */
+	/** 服务端：给玩家某条神道加熟练度（超过上限会截断，激活时发放奖励并触发反馈） */
 	public static void gain(ServerPlayer player, PathType type, int amount) {
 		if (amount <= 0) {
 			return;
@@ -85,37 +72,25 @@ public final class PathProficiency {
 	}
 
 	public static void register() {
-		// ① 挖方块 → 力；收割作物 → 黄
+		// ① 挖方块 → 力；收割成熟作物 → 黄
 		PlayerBlockBreakEvents.AFTER.register((world, player, pos, state, blockEntity) -> {
 			if (!(player instanceof ServerPlayer serverPlayer)) {
 				return;
 			}
 			gain(serverPlayer, PathType.LI, PathValues.LI_PER_BLOCK);
-			if (state.getBlock() instanceof CropBlock) {
+			if (state.getBlock() instanceof CropBlock crop && crop.isMaxAge(state)) {
 				gain(serverPlayer, PathType.HUANG, PathValues.HUANG_PER_CROP);
 			}
 		});
 
-		// ② 使用物品：末影之眼 → 卜；画 → 青；吃东西 → 医
-		UseItemCallback.EVENT.register((player, world, hand) -> {
-			if (!world.isClientSide && player instanceof ServerPlayer serverPlayer) {
-				ItemStack stack = player.getItemInHand(hand);
-				if (stack.is(Items.ENDER_EYE)) {
-					gain(serverPlayer, PathType.BU, PathValues.BU_PER_EYE);
-				}
-				if (stack.is(Items.PAINTING)) {
-					gain(serverPlayer, PathType.QING, PathValues.QING_PER_PAINTING);
-				}
-				if (stack.has(net.minecraft.core.component.DataComponents.FOOD)) {
-					gain(serverPlayer, PathType.YI, PathValues.YI_PER_EAT);
-				}
-			}
-			return InteractionResultHolder.pass(player.getItemInHand(hand));
-		});
-
-		// ③ 使用方块：附魔台 → 书；酿造台 → 巫；箱子/木桶 → 盗；音符盒/唱片机 → 戏
+		// ② 使用交互方块：附魔台 → 书；酿造台 → 巫；箱子/木桶 → 盗；音符盒/唱片机 → 戏
+		// 仅主手触发，且排除潜行贴块场景，避免双倍触发或放方块误判
 		UseBlockCallback.EVENT.register((player, world, hand, hitResult) -> {
-			if (world.isClientSide || !(player instanceof ServerPlayer serverPlayer)) {
+			if (world.isClientSide || hand != InteractionHand.MAIN_HAND
+					|| !(player instanceof ServerPlayer serverPlayer)) {
+				return InteractionResult.PASS;
+			}
+			if (player.isSecondaryUseActive() && !player.getMainHandItem().isEmpty()) {
 				return InteractionResult.PASS;
 			}
 			BlockPos pos = hitResult.getBlockPos();
@@ -134,22 +109,10 @@ public final class PathProficiency {
 			if (state.is(Blocks.NOTE_BLOCK) || state.is(Blocks.JUKEBOX)) {
 				gain(serverPlayer, PathType.XI, PathValues.XI_PER_MUSIC);
 			}
-
-			// 放置方块的成功判定在 BlockItemPlaceMixin 里（这里只处理"使用方块"的行为）
 			return InteractionResult.PASS;
 		});
 
-		// ④ 使用实体：驯服动物 → 偶
-		UseEntityCallback.EVENT.register((player, world, hand, entity, hitResult) -> {
-			if (!world.isClientSide && player instanceof ServerPlayer serverPlayer
-					&& entity instanceof TamableAnimal tameable && !tameable.isTame()
-					&& !player.getItemInHand(hand).isEmpty()) {
-				gain(serverPlayer, PathType.OU, PathValues.OU_PER_TAME);
-			}
-			return InteractionResult.PASS;
-		});
-
-		// ⑤ 击杀：潜行击杀 → 娼（刺客），普通击杀 → 兵
+		// ③ 击杀：潜行击杀 → 娼，普通击杀 → 兵
 		ServerLivingEntityEvents.AFTER_DEATH.register((entity, damageSource) -> {
 			if (!(damageSource.getEntity() instanceof ServerPlayer player) || !(entity instanceof LivingEntity)) {
 				return;
@@ -161,7 +124,7 @@ public final class PathProficiency {
 			}
 		});
 
-		// ⑥ 每秒：与村民交易次数增量 → 黄；换群系 → 卜
+		// ④ 每秒检查：与村民交易增量 → 黄；切换群系 → 卜
 		ServerTickEvents.END_WORLD_TICK.register(world -> {
 			if (world.getGameTime() % 20L != 0L) {
 				return;
@@ -188,7 +151,11 @@ public final class PathProficiency {
 			}
 		});
 
-		// ⑦ 断线清理缓存
+		// ⑤ 登录 / 重生重算被动，断线清理缓存
+		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
+				PathEffects.applyPassive(handler.getPlayer()));
+		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) ->
+				PathEffects.applyPassive(newPlayer));
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> forget(handler.getPlayer().getUUID()));
 	}
 

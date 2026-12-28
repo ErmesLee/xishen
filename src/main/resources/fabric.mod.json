@@ -3,13 +3,13 @@
 	"id": "xishen",
 	"version": "${version}",
 	"name": "戏神",
-	"description": "戏神 —— 灵感来自《我不是戏神》的 Minecraft 模组。",
+	"description": "戏神（Xishen）—— 灵感源自《我不是戏神》的 Minecraft 1.21.1 Fabric 模组，包含灰界维度与十四神道体系。",
 	"authors": [
-		"Me!"
+		"LGXXXXXX"
 	],
 	"contact": {
-		"homepage": "",
-		"sources": ""
+		"homepage": "https://github.com/yzbgx/xishen",
+		"sources": "https://github.com/yzbgx/xishen"
 	},
 	"license": "CC0-1.0",
 	"icon": "assets/xishen/icon.png",

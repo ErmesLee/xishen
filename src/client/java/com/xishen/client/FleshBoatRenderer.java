@@ -18,8 +18,7 @@ import net.minecraft.util.Mth;
 import net.minecraft.world.entity.vehicle.Boat;
 
 /**
- * 血肉船的渲染器：模型直接复用原版船的模型（{@link BoatModel}），只把贴图换成血肉纹理。
- * 变换（上下浮动、受伤摇晃、水面遮罩）都照原版 {@code BoatRenderer} 写。
+ * 血肉船渲染器：复用原版 {@link BoatModel} 并替换为血肉贴图，受击晃动与水面遮罩与原版 {@code BoatRenderer} 一致。
  */
 public class FleshBoatRenderer extends EntityRenderer<FleshBoat> {
 	private static final ResourceLocation TEXTURE =
@@ -40,10 +39,10 @@ public class FleshBoatRenderer extends EntityRenderer<FleshBoat> {
 		pose.translate(0.0F, 0.375F, 0.0F);
 		pose.mulPose(Axis.YP.rotationDegrees(180.0F - yaw));
 
-		float hurtTime = boat.getHurtTime() - partialTick;
+		float hurtTime = (float) boat.getHurtTime() - partialTick;
 		float damage = boat.getDamage() - partialTick;
-		if (damage > 0.0F) {
-			hurtTime = damage;
+		if (damage < 0.0F) {
+			damage = 0.0F;
 		}
 		if (hurtTime > 0.0F) {
 			pose.mulPose(Axis.XP.rotationDegrees(

@@ -16,13 +16,13 @@ import net.minecraft.server.level.ServerPlayer;
 import java.util.Arrays;
 
 /**
- * 神道相关指令（目前用于调试/测试，`/xishen path ...`）：
+ * 神道调试指令（{@code /xishen path ...}）：
  *
  * <pre>
- * /xishen path info                 查看自己的 14 条神道等级和剩余点数
- * /xishen path points &lt;n&gt;         直接设置剩余点数
- * /xishen path add &lt;神道&gt; [级数]   给某条神道加等级（默认 +1）
- * /xishen path reset                全部清零
+ * /xishen path info                  查看 14 条神道熟练度、阶数与剩余加点
+ * /xishen path points &lt;n&gt;          设置剩余加点数
+ * /xishen path prof &lt;神道&gt; &lt;数量&gt;  给指定神道增加熟练度
+ * /xishen path reset                 全部清零并重算被动效果
  * </pre>
  */
 public final class PathCommands {
@@ -89,6 +89,7 @@ public final class PathCommands {
 	private static int reset(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
 		ServerPlayer player = context.getSource().getPlayerOrException();
 		PathAttachments.set(player, PathData.empty());
+		PathEffects.applyPassive(player);
 		context.getSource().sendSuccess(() -> Component.literal("Paths reset"), false);
 		return 1;
 	}

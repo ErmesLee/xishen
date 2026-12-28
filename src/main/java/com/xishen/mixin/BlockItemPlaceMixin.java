@@ -8,6 +8,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.context.BlockPlaceContext;
+import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 
 import org.spongepowered.asm.mixin.Mixin;
@@ -18,17 +19,15 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import java.util.Set;
 
 /**
- * 「真正放下方块」才加巧/弈的熟练度。
- *
- * <p>之前挂在"右键方块"的回调上，对着空气右键也会加；现在改成挂 {@link BlockItem#place}
- * 的返回值：只有放置成功（返回结果算"生效"）才加。
+ * 真正放下方块成功时增加巧（以及红石元件的弈）熟练度。
  */
 @Mixin(BlockItem.class)
 public class BlockItemPlaceMixin {
-	private static final Set<net.minecraft.world.level.block.Block> REDSTONE_BLOCKS = Set.of(
+	private static final Set<Block> REDSTONE_BLOCKS = Set.of(
 			Blocks.REDSTONE_WIRE, Blocks.REPEATER, Blocks.COMPARATOR, Blocks.PISTON, Blocks.STICKY_PISTON,
-			Blocks.OBSERVER, Blocks.LEVER, Blocks.REDSTONE_TORCH, Blocks.REDSTONE_LAMP,
-			Blocks.DAYLIGHT_DETECTOR, Blocks.TRIPWIRE_HOOK, Blocks.TARGET, Blocks.SCULK_SENSOR);
+			Blocks.OBSERVER, Blocks.LEVER, Blocks.REDSTONE_TORCH, Blocks.REDSTONE_LAMP, Blocks.REDSTONE_BLOCK,
+			Blocks.DAYLIGHT_DETECTOR, Blocks.TRIPWIRE_HOOK, Blocks.TARGET, Blocks.SCULK_SENSOR,
+			Blocks.CALIBRATED_SCULK_SENSOR, Blocks.DISPENSER, Blocks.DROPPER, Blocks.HOPPER);
 
 	@Inject(method = "place", at = @At("RETURN"))
 	private void xishen$afterPlace(BlockPlaceContext context, CallbackInfoReturnable<InteractionResult> cir) {

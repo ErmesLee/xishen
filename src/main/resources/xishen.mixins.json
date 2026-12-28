@@ -5,7 +5,11 @@
 	"mixins": [
 		"XishenMixin",
 		"ResultSlotMixin",
-		"BlockItemPlaceMixin"
+		"BlockItemPlaceMixin",
+		"LivingEntityEatMixin",
+		"HangingEntityPlaceMixin",
+		"EnderEyeUseMixin",
+		"TamableAnimalTameMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
