@@ -1,11 +1,5 @@
 {
-  "carvers": {
-    "air": [
-      "minecraft:cave",
-      "minecraft:cave_extra_underground",
-      "minecraft:canyon"
-    ]
-  },
+  "carvers": {},
   "downfall": 0.4,
   "effects": {
     "fog_color": 657416,
@@ -22,7 +16,31 @@
   "features": [
     [],
     [],
-    [],
+    [
+      {
+        "feature": "xishen:gray_boulder",
+        "placement": [
+          {
+            "type": "minecraft:rarity_filter",
+            "chance": 8
+          },
+          {
+            "type": "minecraft:in_square"
+          },
+          {
+            "type": "minecraft:surface_water_depth_filter",
+            "max_water_depth": 0
+          },
+          {
+            "type": "minecraft:heightmap",
+            "heightmap": "MOTION_BLOCKING_NO_LEAVES"
+          },
+          {
+            "type": "minecraft:biome"
+          }
+        ]
+      }
+    ],
     [],
     [],
     [],
@@ -32,6 +50,29 @@
     [
       {
         "feature": "xishen:flesh_tree_big",
+        "placement": [
+          {
+            "type": "minecraft:rarity_filter",
+            "chance": 2
+          },
+          {
+            "type": "minecraft:in_square"
+          },
+          {
+            "type": "minecraft:surface_water_depth_filter",
+            "max_water_depth": 0
+          },
+          {
+            "type": "minecraft:heightmap",
+            "heightmap": "MOTION_BLOCKING_NO_LEAVES"
+          },
+          {
+            "type": "minecraft:biome"
+          }
+        ]
+      },
+      {
+        "feature": "xishen:flesh_tree_tall",
         "placement": [
           {
             "type": "minecraft:count",
@@ -50,7 +91,7 @@
           },
           {
             "type": "minecraft:heightmap",
-            "heightmap": "MOTION_BLOCKING"
+            "heightmap": "MOTION_BLOCKING_NO_LEAVES"
           },
           {
             "type": "minecraft:biome"
@@ -58,7 +99,34 @@
         ]
       },
       {
-        "feature": "xishen:flesh_tree_tall",
+        "feature": "xishen:flesh_tree_flat",
+        "placement": [
+          {
+            "type": "minecraft:count",
+            "count": {
+              "type": "minecraft:uniform",
+              "min_inclusive": 0,
+              "max_inclusive": 2
+            }
+          },
+          {
+            "type": "minecraft:in_square"
+          },
+          {
+            "type": "minecraft:surface_water_depth_filter",
+            "max_water_depth": 0
+          },
+          {
+            "type": "minecraft:heightmap",
+            "heightmap": "MOTION_BLOCKING_NO_LEAVES"
+          },
+          {
+            "type": "minecraft:biome"
+          }
+        ]
+      },
+      {
+        "feature": "xishen:flesh_tree_medium",
         "placement": [
           {
             "type": "minecraft:count",
@@ -77,7 +145,7 @@
           },
           {
             "type": "minecraft:heightmap",
-            "heightmap": "MOTION_BLOCKING"
+            "heightmap": "MOTION_BLOCKING_NO_LEAVES"
           },
           {
             "type": "minecraft:biome"
@@ -85,7 +153,7 @@
         ]
       },
       {
-        "feature": "xishen:flesh_tree_flat",
+        "feature": "xishen:flesh_tree_small",
         "placement": [
           {
             "type": "minecraft:count",
@@ -104,7 +172,7 @@
           },
           {
             "type": "minecraft:heightmap",
-            "heightmap": "MOTION_BLOCKING"
+            "heightmap": "MOTION_BLOCKING_NO_LEAVES"
           },
           {
             "type": "minecraft:biome"
@@ -112,14 +180,14 @@
         ]
       },
       {
-        "feature": "xishen:flesh_tree_medium",
+        "feature": "xishen:flesh_shrub",
         "placement": [
           {
             "type": "minecraft:count",
             "count": {
               "type": "minecraft:uniform",
-              "min_inclusive": 2,
-              "max_inclusive": 4
+              "min_inclusive": 1,
+              "max_inclusive": 3
             }
           },
           {
@@ -131,34 +199,7 @@
           },
           {
             "type": "minecraft:heightmap",
-            "heightmap": "MOTION_BLOCKING"
-          },
-          {
-            "type": "minecraft:biome"
-          }
-        ]
-      },
-      {
-        "feature": "xishen:flesh_tree_small",
-        "placement": [
-          {
-            "type": "minecraft:count",
-            "count": {
-              "type": "minecraft:uniform",
-              "min_inclusive": 3,
-              "max_inclusive": 6
-            }
-          },
-          {
-            "type": "minecraft:in_square"
-          },
-          {
-            "type": "minecraft:surface_water_depth_filter",
-            "max_water_depth": 0
-          },
-          {
-            "type": "minecraft:heightmap",
-            "heightmap": "MOTION_BLOCKING"
+            "heightmap": "MOTION_BLOCKING_NO_LEAVES"
           },
           {
             "type": "minecraft:biome"

@@ -15,22 +15,15 @@ import java.util.Map;
 import java.util.stream.Stream;
 
 /**
- * 灰界专用 biome source：按 GrayRealmLayout 生成的世界布局分配群系。
+ * 灰界专用 biome source：按 {@link GrayRealmLayout} 生成的世界布局分配群系。
  *
- *   - 落在某个区域里   → regions 表里该区域对应的群系（现在只有 forbidden_sea）
- *   - 区域之外、地图内 → 常规灰雾带（区域之间那一片"不规则的空地"）
- *   - 地图之外         → 边界灰雾带
+ * <ul>
+ *   <li>落在某个区域内 → {@code regions} 映射表中对应的群系</li>
+ *   <li>区域之外、灰界半径内 → 常规灰雾带（{@code fog_band}）</li>
+ *   <li>超出灰界半径 → 边界灰雾带（{@code edge}）</li>
+ * </ul>
  *
- * 布局每个世界随机（位置/大小/形状），种子从气候采样器里派生 —— 采样器本身由世界种子决定，
- * 所以不同世界布局不同；同一个世界内所有区块用同一个布局。
- *
- * dimension JSON：
- *   "biome_source": {
- *     "type": "xishen:gray_realm",
- *     "regions": { "forbidden_sea": "xishen:forbidden_sea" },
- *     "fog_band": "xishen:gray_fog",
- *     "edge": "xishen:gray_fog_edge"
- *   }
+ * <p>布局种子从 {@link Climate.Sampler} 派生：不同世界随机不同，同一世界内所有模块共享同一实例。
  */
 public class GrayRealmBiomeSource extends BiomeSource {
 	public static final MapCodec<GrayRealmBiomeSource> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
@@ -44,7 +37,7 @@ public class GrayRealmBiomeSource extends BiomeSource {
 	private final Holder<Biome> fogBand;
 	private final Holder<Biome> edge;
 
-	/** 这个世界实际的布局；第一次生成区块时按采样器派生种子创建 */
+	/** 当前世界的布局实例（首次按采样器派生创建后缓存复用） */
 	private volatile GrayRealmLayout layout;
 
 	public GrayRealmBiomeSource(Map<String, Holder<Biome>> regionBiomes, Holder<Biome> fogBand, Holder<Biome> edge) {
@@ -63,12 +56,13 @@ public class GrayRealmBiomeSource extends BiomeSource {
 		return Stream.concat(this.regionBiomes.values().stream(), Stream.of(this.fogBand, this.edge));
 	}
 
-	/** 当前世界的布局；还没生成过区块时为 null */
+	/** 返回已初始化的布局；若尚未采样则可能为 null（推荐传入 sampler 调用 {@link #layout(Climate.Sampler)}） */
 	public GrayRealmLayout layout() {
 		return this.layout;
 	}
 
-	private GrayRealmLayout layout(Climate.Sampler sampler) {
+	/** 获取或按采样器初始化当前世界的布局（线程安全，始终返回非空实例） */
+	public GrayRealmLayout layout(Climate.Sampler sampler) {
 		GrayRealmLayout current = this.layout;
 		if (current == null) {
 			synchronized (this) {
@@ -83,25 +77,38 @@ public class GrayRealmBiomeSource extends BiomeSource {
 	}
 
 	/**
-	 * 从气候采样器派生一个"世界种子"。
-	 * 采样器的密度函数是用世界种子初始化的，所以不同世界取到的值不同、同一世界内恒定。
+	 * 从气候采样器多点派生稳定的世界种子。
+	 * 采样器密度函数由世界种子驱动，多点混合可避免单点偶然碰撞。
 	 */
 	private static long seedFrom(Climate.Sampler sampler) {
-		Climate.TargetPoint point = sampler.sample(0, 64, 0);
-		return point.temperature() * 0x9E3779B97F4A7C15L
-				^ point.humidity() * 0xC2B2AE3D27D4EB4FL
-				^ point.continentalness() * 0x165667B19E3779F9L
-				^ point.erosion() * 0x27D4EB2F165667C5L
-				^ point.depth() * 0x85EBCA77C2B2AE63L
-				^ point.weirdness() * 0x9E3779B185EBCA87L;
+		long h = 0x243F6A8885A308D3L;
+		int[][] probes = { { 0, 64, 0 }, { 1024, 64, 0 }, { 0, 64, 1024 } };
+		for (int[] p : probes) {
+			Climate.TargetPoint pt = sampler.sample(p[0], p[1], p[2]);
+			h = mix(h ^ pt.temperature());
+			h = mix(h ^ pt.humidity());
+			h = mix(h ^ pt.continentalness());
+			h = mix(h ^ pt.erosion());
+			h = mix(h ^ pt.depth());
+			h = mix(h ^ pt.weirdness());
+		}
+		return h;
+	}
+
+	private static long mix(long v) {
+		v ^= v >>> 30;
+		v *= 0xBF58476D1CE4E5B9L;
+		v ^= v >>> 27;
+		v *= 0x94D049BB133111EBL;
+		return v ^ (v >>> 31);
 	}
 
 	@Override
 	public Holder<Biome> getNoiseBiome(int quartX, int quartY, int quartZ, Climate.Sampler sampler) {
 		GrayRealmLayout worldLayout = layout(sampler);
-		// 参数是"四分坐标"，乘 4 得到方块坐标
-		double blockX = quartX << 2;
-		double blockZ = quartZ << 2;
+		// 四分坐标取中心点（+2）以对齐方块级区域边界
+		double blockX = (quartX << 2) + 2;
+		double blockZ = (quartZ << 2) + 2;
 
 		String regionId = worldLayout.regionIdAt(blockX, blockZ);
 		if (regionId != null) {

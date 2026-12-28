@@ -20,12 +20,13 @@ import net.minecraft.world.level.levelgen.Heightmap;
 import java.util.List;
 
 /**
- * 灰界相关指令：
+ * 灰界与模组根指令：
  *
- *   /xishen regions                 列出当前世界所有区域（id + 中心坐标 + 半径）
- *   /xishen tp &lt;区域id&gt;         传送到该区域的**正中心**（自动落地）
- *
- * 区域中心来自 GrayRealmLayout（每个世界随机生成的那份布局），所以永远对准真正的圆心。
+ * <pre>
+ *   /xishen regions           列出当前世界灰界全部区域（id、中心坐标、半径）
+ *   /xishen tp &lt;区域id&gt;     传送到指定区域中心的安全地表高度
+ *   /xishen path ...          神道调试子指令
+ * </pre>
  */
 public final class GrayRealmCommands {
 	private GrayRealmCommands() {
@@ -57,7 +58,7 @@ public final class GrayRealmCommands {
 	private static GrayRealmLayout layoutOf(ServerLevel level) {
 		if (level != null
 				&& level.getChunkSource().getGenerator().getBiomeSource() instanceof GrayRealmBiomeSource source) {
-			return source.layout();
+			return source.layout(level.getChunkSource().randomState().sampler());
 		}
 		return null;
 	}
@@ -65,7 +66,7 @@ public final class GrayRealmCommands {
 	private static int listRegions(CommandContext<CommandSourceStack> context) {
 		GrayRealmLayout layout = layoutOf(context.getSource().getServer().getLevel(GrayRealmTicker.GRAY_REALM));
 		if (layout == null) {
-			context.getSource().sendFailure(Component.literal("Gray Realm has no generated chunks yet; enter it once first."));
+			context.getSource().sendFailure(Component.literal("Gray Realm dimension is not available."));
 			return 0;
 		}
 		List<GrayRealmLayout.PlacedRegion> regions = layout.regions();
@@ -87,7 +88,7 @@ public final class GrayRealmCommands {
 		}
 		GrayRealmLayout layout = layoutOf(level);
 		if (layout == null) {
-			context.getSource().sendFailure(Component.literal("Gray Realm has no generated chunks yet."));
+			context.getSource().sendFailure(Component.literal("Gray Realm layout is not available."));
 			return 0;
 		}
 		GrayRealmLayout.PlacedRegion region = layout.regionById(regionId);
@@ -99,7 +100,7 @@ public final class GrayRealmCommands {
 		ServerPlayer player = context.getSource().getPlayerOrException();
 		int x = (int) region.centerX();
 		int z = (int) region.centerZ();
-		level.getChunk(x >> 4, z >> 4);   // 确保中心区块已生成，才能取到正确高度
+		level.getChunk(x >> 4, z >> 4);
 		int y = level.getHeight(Heightmap.Types.WORLD_SURFACE, x, z) + 2;
 
 		player.teleportTo(level, x + 0.5, y, z + 0.5, player.getYRot(), player.getXRot());

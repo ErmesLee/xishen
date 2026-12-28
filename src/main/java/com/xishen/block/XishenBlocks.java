@@ -14,7 +14,9 @@ import net.minecraft.world.level.block.ButtonBlock;
 import net.minecraft.world.level.block.DoorBlock;
 import net.minecraft.world.level.block.FenceBlock;
 import net.minecraft.world.level.block.FenceGateBlock;
+import net.minecraft.world.level.block.LeavesBlock;
 import net.minecraft.world.level.block.PressurePlateBlock;
+import net.minecraft.world.level.block.RotatedPillarBlock;
 import net.minecraft.world.level.block.SlabBlock;
 import net.minecraft.world.level.block.SoundType;
 import net.minecraft.world.level.block.StairBlock;
@@ -24,6 +26,7 @@ import net.minecraft.world.level.block.state.BlockBehaviour;
 import net.minecraft.world.level.block.state.properties.BlockSetType;
 import net.minecraft.world.level.block.state.properties.WoodType;
 import net.minecraft.world.level.material.MapColor;
+import net.minecraft.world.level.material.PushReaction;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -84,17 +87,24 @@ public final class XishenBlocks {
 			.strength(0.6F)
 			.sound(SoundType.GRAVEL)));
 
-	/** 血肉原木 */
-	public static final Block FLESH_LOG = reg("flesh_log", new Block(BlockBehaviour.Properties.of()
+	/** 血肉原木（支持三轴朝向摆放，树干分枝可横向延伸） */
+	public static final Block FLESH_LOG = reg("flesh_log", new RotatedPillarBlock(BlockBehaviour.Properties.of()
 			.mapColor(MapColor.COLOR_RED)
 			.strength(2.0F)
 			.sound(SoundType.WOOD)));
 
-	/** 血肉簇 */
-	public static final Block FLESH_LEAVES = reg("flesh_leaves", new Block(BlockBehaviour.Properties.of()
+	/** 血肉簇（真正的树叶方块：不计入 MOTION_BLOCKING_NO_LEAVES，可自然透光与凋落） */
+	public static final Block FLESH_LEAVES = reg("flesh_leaves", new LeavesBlock(BlockBehaviour.Properties.of()
 			.mapColor(MapColor.COLOR_RED)
 			.strength(0.3F)
-			.sound(SoundType.GRASS)));
+			.randomTicks()
+			.sound(SoundType.GRASS)
+			.noOcclusion()
+			.isValidSpawn((state, level, pos, entityType) -> false)
+			.isSuffocating((state, level, pos) -> false)
+			.isViewBlocking((state, level, pos) -> false)
+			.isRedstoneConductor((state, level, pos) -> false)
+			.pushReaction(PushReaction.DESTROY)));
 
 	// ---------------------------------------------------------------- 灰石家族
 

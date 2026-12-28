@@ -5,6 +5,7 @@ import com.mojang.serialization.codecs.RecordCodecBuilder;
 
 import com.xishen.block.XishenBlocks;
 
+import net.minecraft.Util;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.Registries;
@@ -22,7 +23,6 @@ import net.minecraft.world.level.chunk.ChunkAccess;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.levelgen.GenerationStep;
 import net.minecraft.world.level.levelgen.Heightmap;
-import net.minecraft.world.level.levelgen.NoiseBasedChunkGenerator;
 import net.minecraft.world.level.levelgen.NoiseGeneratorSettings;
 import net.minecraft.world.level.levelgen.RandomState;
 import net.minecraft.world.level.levelgen.blending.Blender;
@@ -31,29 +31,31 @@ import java.util.List;
 import java.util.concurrent.CompletableFuture;
 
 /**
- * 灰界专用地形生成器：地形按"区域"分别处理。
+ * 灰界专用地形生成器：直接由 {@link GrayRealmTerrain} 驱动体素地形、深层洞穴与地质分层。
  *
- * 基础地形还是原版噪声（内部委托 NoiseBasedChunkGenerator），生成完地表后再做一次区域后处理：
- *   - 禁忌之海（区域里）：保持原样——就是海
- *   - 灰雾带：抽干海水，铺成灰界专属地表——最上面一层灰草方块，下面 3 层灰土，再往下是黑石；
- *             并用低频噪声做 0~5 格的平缓起伏（不做高山，大山留给"虚妄山脉"）
- *   - 边界灰雾带：暂时不处理
- *
- * 以后加新区域（鬼嘲深渊的峡谷等），就在 {@link #postProcess} 里按区域 id 加分支。
+ * <p>相比早期的“先生成主世界地形再覆写”方案，本生成器彻底消除了：
+ * <ul>
+ *   <li>主世界山峰残留凸起与地下空洞残留</li>
+ *   <li>区域与灰雾带交界处的垂直断崖接缝</li>
+ *   <li>原版洞穴雕刻器冲毁海床与峡谷</li>
+ *   <li>{@code getBaseHeight} / {@code getBaseColumn} 与真实地表不一致</li>
+ * </ul>
  */
 public class GrayRealmChunkGenerator extends ChunkGenerator {
 	public static final MapCodec<GrayRealmChunkGenerator> CODEC = RecordCodecBuilder.mapCodec(instance -> instance.group(
-			BiomeSource.CODEC.fieldOf("biome_source").forGetter(generator -> generator.getBiomeSource()),
-			RegistryFixedCodec.create(Registries.NOISE_SETTINGS).fieldOf("settings").forGetter(generator -> generator.settings)
+			BiomeSource.CODEC.fieldOf("biome_source").forGetter(ChunkGenerator::getBiomeSource),
+			RegistryFixedCodec.create(Registries.NOISE_SETTINGS).fieldOf("settings").forGetter(g -> g.settings)
 	).apply(instance, GrayRealmChunkGenerator::new));
 
+	/** 3D 洞穴三线性插值网格步长（4x4x4 块一个采样点，兼顾平滑与性能） */
+	private static final int CAVE_CELL = 4;
+	private static final int CAVE_GRID_XZ = 16 / CAVE_CELL + 1;
+
 	private final Holder<NoiseGeneratorSettings> settings;
-	private final NoiseBasedChunkGenerator delegate;
 
 	public GrayRealmChunkGenerator(BiomeSource biomeSource, Holder<NoiseGeneratorSettings> settings) {
 		super(biomeSource);
 		this.settings = settings;
-		this.delegate = new NoiseBasedChunkGenerator(biomeSource, settings);
 	}
 
 	@Override
@@ -61,372 +63,285 @@ public class GrayRealmChunkGenerator extends ChunkGenerator {
 		return CODEC;
 	}
 
-	// ---------------------------------------------------------------- 委托给原版生成器
-
-	@Override
-	public CompletableFuture<ChunkAccess> fillFromNoise(Blender blender, RandomState randomState, StructureManager structureManager, ChunkAccess chunk) {
-		return this.delegate.fillFromNoise(blender, randomState, structureManager, chunk);
-	}
-
-	@Override
-	public void buildSurface(WorldGenRegion region, StructureManager structureManager, RandomState randomState, ChunkAccess chunk) {
-		this.delegate.buildSurface(region, structureManager, randomState, chunk);
-		postProcess(chunk);
-	}
-
-	@Override
-	public void applyCarvers(WorldGenRegion region, long seed, RandomState randomState, BiomeManager biomeManager, StructureManager structureManager, ChunkAccess chunk, GenerationStep.Carving carving) {
-		this.delegate.applyCarvers(region, seed, randomState, biomeManager, structureManager, chunk, carving);
-	}
-
-	@Override
-	public void spawnOriginalMobs(WorldGenRegion region) {
-		this.delegate.spawnOriginalMobs(region);
-	}
-
-	@Override
-	public int getGenDepth() {
-		return this.delegate.getGenDepth();
-	}
-
-	@Override
-	public int getSeaLevel() {
-		return this.delegate.getSeaLevel();
-	}
-
-	@Override
-	public int getMinY() {
-		return this.delegate.getMinY();
-	}
-
-	@Override
-	public int getBaseHeight(int x, int z, Heightmap.Types type, LevelHeightAccessor level, RandomState randomState) {
-		return this.delegate.getBaseHeight(x, z, type, level, randomState);
-	}
-
-	@Override
-	public NoiseColumn getBaseColumn(int x, int z, LevelHeightAccessor level, RandomState randomState) {
-		return this.delegate.getBaseColumn(x, z, level, randomState);
-	}
-
-	@Override
-	public void addDebugScreenInfo(List<String> lines, RandomState randomState, BlockPos pos) {
-		this.delegate.addDebugScreenInfo(lines, randomState, pos);
-	}
-
-	// ---------------------------------------------------------------- 区域后处理
-
-	private void postProcess(ChunkAccess chunk) {
-		if (!(getBiomeSource() instanceof GrayRealmBiomeSource biomeSource)) {
-			return;
+	private GrayRealmLayout resolveLayout(RandomState randomState) {
+		if (getBiomeSource() instanceof GrayRealmBiomeSource source) {
+			return source.layout(randomState.sampler());
 		}
-		GrayRealmLayout layout = biomeSource.layout();
+		return null;
+	}
+
+	// ---------------------------------------------------------------- 主体地形与洞穴生成
+
+	@Override
+	public CompletableFuture<ChunkAccess> fillFromNoise(Blender blender, RandomState randomState,
+			StructureManager structureManager, ChunkAccess chunk) {
+		GrayRealmLayout layout = resolveLayout(randomState);
+		if (layout == null) {
+			return CompletableFuture.completedFuture(chunk);
+		}
+		return CompletableFuture.supplyAsync(() -> {
+			generateChunkBase(chunk, layout);
+			return chunk;
+		}, Util.backgroundExecutor());
+	}
+
+	private void generateChunkBase(ChunkAccess chunk, GrayRealmLayout layout) {
+		ChunkPos chunkPos = chunk.getPos();
+		int startX = chunkPos.getMinBlockX();
+		int startZ = chunkPos.getMinBlockZ();
+		int minY = chunk.getMinBuildHeight();
+		long seed = layout.noiseSeed();
+
+		// 1) 预采样本区块 16x16 的地形列，找出深层洞穴采样上限
+		GrayRealmTerrain.Column[] columns = new GrayRealmTerrain.Column[256];
+		int maxCaveTop = minY;
+		for (int lz = 0; lz < 16; lz++) {
+			for (int lx = 0; lx < 16; lx++) {
+				GrayRealmTerrain.Column col = GrayRealmTerrain.sampleColumn(layout, startX + lx, startZ + lz);
+				columns[(lz << 4) | lx] = col;
+				int allowedTop = Math.min(col.surfaceY() - 14, GrayRealmTerrain.SEA_LEVEL - 18);
+				if (allowedTop > maxCaveTop) {
+					maxCaveTop = allowedTop;
+				}
+			}
+		}
+
+		// 2) 仅在存在洞穴区间时，按 4x4x4 粗网格预采样 3D 洞穴密度
+		int caveMinY = minY + 8;
+		int caveCellsY = 0;
+		double[] caveGrid = null;
+		if (maxCaveTop > caveMinY) {
+			caveCellsY = (maxCaveTop - caveMinY) / CAVE_CELL + 2;
+			caveGrid = new double[CAVE_GRID_XZ * CAVE_GRID_XZ * caveCellsY];
+			for (int cy = 0; cy < caveCellsY; cy++) {
+				int wy = caveMinY + cy * CAVE_CELL;
+				for (int cz = 0; cz < CAVE_GRID_XZ; cz++) {
+					int wz = startZ + cz * CAVE_CELL;
+					for (int cx = 0; cx < CAVE_GRID_XZ; cx++) {
+						int wx = startX + cx * CAVE_CELL;
+						int idx = (cy * CAVE_GRID_XZ + cz) * CAVE_GRID_XZ + cx;
+						caveGrid[idx] = GrayRealmTerrain.sampleDeepCaveDensity(seed, wx, wy, wz);
+					}
+				}
+			}
+		}
+
+		// 3) 写入初始岩体、水体与深层洞穴（新区块默认全空气，无需写顶面以上空气）
+		BlockState baseStone = XishenBlocks.GRAY_STONE.defaultBlockState();
+		BlockState water = Blocks.WATER.defaultBlockState();
+		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+
+		for (int lz = 0; lz < 16; lz++) {
+			int wz = startZ + lz;
+			for (int lx = 0; lx < 16; lx++) {
+				int wx = startX + lx;
+				GrayRealmTerrain.Column col = columns[(lz << 4) | lx];
+				int surfaceY = col.surfaceY();
+				int waterY = col.waterY();
+				int caveCeiling = Math.min(surfaceY - 14, GrayRealmTerrain.SEA_LEVEL - 18);
+				// 鬼嘲深渊底部与禁忌之海深海沟下方再保守留厚底板
+				if (waterY > surfaceY) {
+					caveCeiling = Math.min(caveCeiling, surfaceY - 16);
+				}
+
+				for (int y = minY; y <= surfaceY; y++) {
+					if (caveGrid != null && y >= caveMinY + 2 && y <= caveCeiling) {
+						double density = sampleCaveTrilinear(caveGrid, caveCellsY, lx, y - caveMinY, lz);
+						if (density > 0.0) {
+							continue; // 留空成深层灰界洞穴
+						}
+					}
+					pos.set(wx, y, wz);
+					chunk.setBlockState(pos, baseStone, false);
+				}
+				if (waterY > surfaceY) {
+					for (int y = surfaceY + 1; y <= waterY; y++) {
+						pos.set(wx, y, wz);
+						chunk.setBlockState(pos, water, false);
+					}
+				}
+			}
+		}
+	}
+
+	private static double sampleCaveTrilinear(double[] grid, int cellsY, int lx, int relY, int lz) {
+		int cx = lx >> 2;
+		int cy = relY >> 2;
+		int cz = lz >> 2;
+		if (cy + 1 >= cellsY) {
+			return -1.0;
+		}
+		double tx = (lx & 3) * 0.25;
+		double ty = (relY & 3) * 0.25;
+		double tz = (lz & 3) * 0.25;
+
+		int strideZ = CAVE_GRID_XZ;
+		int strideY = CAVE_GRID_XZ * CAVE_GRID_XZ;
+		int base = cy * strideY + cz * strideZ + cx;
+
+		double c000 = grid[base];
+		double c100 = grid[base + 1];
+		double c010 = grid[base + strideY];
+		double c110 = grid[base + strideY + 1];
+		double c001 = grid[base + strideZ];
+		double c101 = grid[base + strideZ + 1];
+		double c011 = grid[base + strideY + strideZ];
+		double c111 = grid[base + strideY + strideZ + 1];
+
+		double x00 = c000 + (c100 - c000) * tx;
+		double x10 = c010 + (c110 - c010) * tx;
+		double x01 = c001 + (c101 - c001) * tx;
+		double x11 = c011 + (c111 - c011) * tx;
+		double xy0 = x00 + (x10 - x00) * ty;
+		double xy1 = x01 + (x11 - x01) * ty;
+		return xy0 + (xy1 - xy0) * tz;
+	}
+
+	// ---------------------------------------------------------------- 表层与地质分层着装
+
+	@Override
+	public void buildSurface(WorldGenRegion region, StructureManager structureManager,
+			RandomState randomState, ChunkAccess chunk) {
+		GrayRealmLayout layout = resolveLayout(randomState);
 		if (layout == null) {
 			return;
 		}
 		ChunkPos chunkPos = chunk.getPos();
-		int seaLevel = getSeaLevel();
+		int startX = chunkPos.getMinBlockX();
+		int startZ = chunkPos.getMinBlockZ();
 		int minY = chunk.getMinBuildHeight();
-		BlockState fill = XishenBlocks.GRAY_STONE.defaultBlockState();
-		BlockState grass = XishenBlocks.GRAY_GRASS_BLOCK.defaultBlockState();
-		BlockState dirt = XishenBlocks.GRAY_DIRT.defaultBlockState();
+		long seed = layout.noiseSeed();
 
-		for (int localX = 0; localX < 16; localX++) {
-			for (int localZ = 0; localZ < 16; localZ++) {
-				int x = chunkPos.getMinBlockX() + localX;
-				int z = chunkPos.getMinBlockZ() + localZ;
-				String regionId = layout.regionIdAt(x, z);
-				if (regionId != null) {
-					// 按区域 id 选地形（禁忌之海保持海水，什么都不做）
-					if ("forbidden_sea".equals(regionId)) {
-						buildForbiddenSea(chunk, x, z, minY, seaLevel);
-					} else if ("ghost_abyss".equals(regionId)) {
-						carveAbyss(chunk, layout, x, z, minY, seaLevel);
-					} else if ("rot_forest".equals(regionId)) {
-						buildRotForest(chunk, x, z, minY, seaLevel);
-					} else if ("sigh_plain".equals(regionId)) {
-						buildSighPlain(chunk, x, z, minY, seaLevel);
-					} else if ("vain_range".equals(regionId)) {
-						buildVainRange(chunk, x, z, minY, seaLevel);
-					}
-					continue;
+		// 采样 20x20 高度栅格（外扩 2 格），用于无区块接缝地计算真实坡度
+		int pad = 2;
+		int span = 16 + pad * 2;
+		int[] heights = new int[span * span];
+		GrayRealmTerrain.Column[] innerCols = new GrayRealmTerrain.Column[256];
+
+		for (int gz = 0; gz < span; gz++) {
+			int wz = startZ + gz - pad;
+			for (int gx = 0; gx < span; gx++) {
+				int wx = startX + gx - pad;
+				GrayRealmTerrain.Column col = GrayRealmTerrain.sampleColumn(layout, wx, wz);
+				heights[gz * span + gx] = col.surfaceY();
+				if (gx >= pad && gx < pad + 16 && gz >= pad && gz < pad + 16) {
+					innerCols[((gz - pad) << 4) | (gx - pad)] = col;
 				}
+			}
+		}
 
-				int top = seaLevel + hillHeight(x, z);
+		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+		BlockState baseStone = XishenBlocks.GRAY_STONE.defaultBlockState();
 
-				// 抽干：海平面以下的水、以及垫高出来的空气，全部换成黑石
-				for (int y = minY; y <= top; y++) {
-					BlockPos pos = new BlockPos(x, y, z);
-					BlockState state = chunk.getBlockState(pos);
-					if (state.is(Blocks.WATER) || (y > seaLevel && state.isAir())) {
-						chunk.setBlockState(pos, fill, false);
+		for (int lz = 0; lz < 16; lz++) {
+			int wz = startZ + lz;
+			int gz = lz + pad;
+			for (int lx = 0; lx < 16; lx++) {
+				int wx = startX + lx;
+				int gx = lx + pad;
+				GrayRealmTerrain.Column col = innerCols[(lz << 4) | lx];
+				int surfaceY = col.surfaceY();
+
+				int hC = heights[gz * span + gx];
+				int slope = Math.max(
+						Math.max(Math.abs(hC - heights[gz * span + (gx + 2)]),
+								Math.abs(hC - heights[gz * span + (gx - 2)])),
+						Math.max(Math.abs(hC - heights[(gz + 2) * span + gx]),
+								Math.abs(hC - heights[(gz - 2) * span + gx])));
+
+				for (int y = minY; y <= surfaceY; y++) {
+					pos.set(wx, y, wz);
+					BlockState existing = chunk.getBlockState(pos);
+					if (existing.isAir() || !existing.getFluidState().isEmpty()) {
+						continue; // 保留深层洞穴空腔
 					}
-				}
-				// 表层：灰草 + 3 层灰土
-				chunk.setBlockState(new BlockPos(x, top, z), grass, false);
-				for (int depth = 1; depth <= 3; depth++) {
-					chunk.setBlockState(new BlockPos(x, top - depth, z), dirt, false);
+					int depth = surfaceY - y;
+					BlockState desired = GrayRealmTerrain.resolveSolidBlock(seed, col, wx, y, wz, depth, slope);
+					if (desired != baseStone) {
+						chunk.setBlockState(pos, desired, false);
+					}
 				}
 			}
 		}
 	}
 
-	/**
-	 * 禁忌之海：保留海水，但给海"垫底"。
-	 *
-	 * 原版噪声地形在这个维度里最低能到 y=0 以下，水会一路深到岩浆层（一百多格），
-	 * 底部水和岩浆交界还会生成黑曜石——所以这里把海床固定到海平面下 49~61 格：
-	 * 海床以下填灰石、海床铺灰砾石，海底到海平面之间若出现岩浆/黑曜石也一并填掉。
-	 */
-	private void buildForbiddenSea(ChunkAccess chunk, int x, int z, int minY, int seaLevel) {
-		int depth = 55 + (int) Math.round(valueNoise(x / 90.0, z / 90.0, 0x5EA1L) * 6.0);
-		int floor = seaLevel - depth;
+	@Override
+	public void applyCarvers(WorldGenRegion region, long seed, RandomState randomState, BiomeManager biomeManager,
+			StructureManager structureManager, ChunkAccess chunk, GenerationStep.Carving carving) {
+		// 灰界洞穴与峡谷已由 GrayRealmTerrain 统一受控生成，禁用原版雕刻器避免冲穿海床与地表
+	}
+
+	@Override
+	public void spawnOriginalMobs(WorldGenRegion region) {
+		// 灰界当前不刷原版生物
+	}
+
+	// ---------------------------------------------------------------- 维度高度与列查询
+
+	@Override
+	public int getGenDepth() {
+		return this.settings.value().noiseSettings().height();
+	}
+
+	@Override
+	public int getSeaLevel() {
+		return GrayRealmTerrain.SEA_LEVEL;
+	}
+
+	@Override
+	public int getMinY() {
+		return this.settings.value().noiseSettings().minY();
+	}
+
+	@Override
+	public int getBaseHeight(int x, int z, Heightmap.Types type, LevelHeightAccessor level, RandomState randomState) {
+		GrayRealmLayout layout = resolveLayout(randomState);
+		if (layout == null) {
+			return GrayRealmTerrain.SEA_LEVEL;
+		}
+		GrayRealmTerrain.Column col = GrayRealmTerrain.sampleColumn(layout, x, z);
+		if (type == Heightmap.Types.OCEAN_FLOOR || type == Heightmap.Types.OCEAN_FLOOR_WG) {
+			return col.surfaceY() + 1;
+		}
+		return col.topY() + 1;
+	}
+
+	@Override
+	public NoiseColumn getBaseColumn(int x, int z, LevelHeightAccessor level, RandomState randomState) {
+		int minY = level.getMinBuildHeight();
+		int height = level.getHeight();
+		BlockState[] states = new BlockState[height];
+		BlockState air = Blocks.AIR.defaultBlockState();
+		GrayRealmLayout layout = resolveLayout(randomState);
+		if (layout == null) {
+			java.util.Arrays.fill(states, air);
+			return new NoiseColumn(minY, states);
+		}
+		GrayRealmTerrain.Column col = GrayRealmTerrain.sampleColumn(layout, x, z);
 		BlockState stone = XishenBlocks.GRAY_STONE.defaultBlockState();
-		BlockState gravel = XishenBlocks.GRAY_GRAVEL.defaultBlockState();
-
-		for (int y = minY; y <= floor; y++) {
-			BlockPos pos = new BlockPos(x, y, z);
-			BlockState state = chunk.getBlockState(pos);
-			if (state.isAir() || !state.getFluidState().isEmpty()) {
-				chunk.setBlockState(pos, stone, false);
+		BlockState water = Blocks.WATER.defaultBlockState();
+		for (int i = 0; i < height; i++) {
+			int y = minY + i;
+			if (y <= col.surfaceY()) {
+				states[i] = stone;
+			} else if (y <= col.waterY()) {
+				states[i] = water;
+			} else {
+				states[i] = air;
 			}
 		}
-		chunk.setBlockState(new BlockPos(x, floor, z), gravel, false);
-
-		for (int y = floor + 1; y <= seaLevel; y++) {
-			BlockPos pos = new BlockPos(x, y, z);
-			BlockState state = chunk.getBlockState(pos);
-			if (state.is(Blocks.LAVA) || state.is(Blocks.OBSIDIAN) || state.is(Blocks.MAGMA_BLOCK)) {
-				chunk.setBlockState(pos, stone, false);
-			}
-		}
+		return new NoiseColumn(minY, states);
 	}
 
-	/**
-	 * 鬼嘲深渊：一条贯穿区域的**大峡谷**（不是圆坑）。
-	 *
-	 * 走向由区域中心的哈希决定（每个世界固定一条），中心线沿走向来回摆动，宽度 24~42 格；
-	 * 中间最深约 96 格（谷底 y≈0），两端逐渐收浅，谷壁按 4 格一台阶形成陡崖；
-	 * 谷底铺灰土 / 零散灰砾石，峡谷之外是灰草台地。
-	 */
-	private void carveAbyss(ChunkAccess chunk, GrayRealmLayout layout, int x, int z, int minY, int seaLevel) {
-		GrayRealmLayout.PlacedRegion abyss = layout.regionById("ghost_abyss");
-		if (abyss == null) {
+	@Override
+	public void addDebugScreenInfo(List<String> lines, RandomState randomState, BlockPos pos) {
+		GrayRealmLayout layout = resolveLayout(randomState);
+		if (layout == null) {
 			return;
 		}
-		BlockState stone = XishenBlocks.GRAY_STONE.defaultBlockState();
-		BlockState dirt = XishenBlocks.GRAY_DIRT.defaultBlockState();
-		BlockState grass = XishenBlocks.GRAY_GRASS_BLOCK.defaultBlockState();
-		BlockState air = Blocks.AIR.defaultBlockState();
-
-		double dx = x - abyss.centerX();
-		double dz = z - abyss.centerZ();
-		double radius = abyss.radius();
-
-		// 峡谷走向（用区域中心做种子，每个世界/区域固定一条）
-		double angle = (hash(0xAB1L, (int) abyss.centerX(), (int) abyss.centerZ()) + 1.0) * Math.PI;
-		double ux = Math.cos(angle);
-		double uz = Math.sin(angle);
-		double along = dx * ux + dz * uz;
-		double perp = -dx * uz + dz * ux;
-
-		// 峡谷外的台地地面
-		int ground = seaLevel + (int) Math.round(valueNoise(x / 80.0, z / 80.0, 0xAB2L) * 2.0);
-
-		// 中心线摆动 + 宽度变化
-		double wobble = valueNoise(along / 80.0, 7.0, 0xAB3L) * 42.0;
-		double halfWidth = 24.0 + (valueNoise(along / 140.0, 31.0, 0xAB4L) + 1.0) * 9.0;
-		double dist = Math.abs(perp - wobble);
-
-		double taper = Math.max(0.0, 1.0 - Math.pow(Math.min(1.0, Math.abs(along) / (radius * 1.05)), 2.0));
-		double depth = 0.0;
-		if (dist < halfWidth) {
-			double side = Math.cos((dist / halfWidth) * Math.PI / 2.0);
-			depth = 96.0 * taper * Math.pow(side, 0.75);
-		}
-
-		if (depth < 2.0) {
-			shapeColumn(chunk, x, z, minY, seaLevel, ground, grass, dirt);
-			return;
-		}
-
-		int floor = (int) Math.round((seaLevel - depth) / 4.0) * 4;
-
-		for (int y = minY; y <= floor; y++) {
-			BlockPos pos = new BlockPos(x, y, z);
-			BlockState current = chunk.getBlockState(pos);
-			if (current.isAir() || !current.getFluidState().isEmpty()) {
-				chunk.setBlockState(pos, stone, false);
-			}
-		}
-		int clearTop = Math.max(ground, seaLevel) + 8;
-		for (int y = floor + 1; y <= clearTop; y++) {
-			BlockPos pos = new BlockPos(x, y, z);
-			if (!chunk.getBlockState(pos).isAir()) {
-				chunk.setBlockState(pos, air, false);
-			}
-		}
-		BlockState floorTop = valueNoise(x / 9.0, z / 9.0, 0xAB5L) > 0.45
-				? XishenBlocks.GRAY_GRAVEL.defaultBlockState()
-				: dirt;
-		chunk.setBlockState(new BlockPos(x, floor, z), floorTop, false);
-	}
-	/**
-	 * 通用塑形：先把 top 以上的水抽干、把山体填实，再铺顶层方块。
-	 * 灰雾带之外的新区域（苦肉浊林 / 叹息旷野 / 虚妄山脉）都用它。
-	 */
-	private void shapeColumn(ChunkAccess chunk, int x, int z, int minY, int seaLevel, int top,
-			BlockState topBlock, BlockState filler) {
-		BlockState air = Blocks.AIR.defaultBlockState();
-		// 1) 地表以上的残留水：抽干
-		for (int y = top + 1; y <= seaLevel; y++) {
-			BlockPos pos = new BlockPos(x, y, z);
-			if (chunk.getBlockState(pos).is(Blocks.WATER)) {
-				chunk.setBlockState(pos, air, false);
-			}
-		}
-		// 2) 地表以上（山体 / 柱子）填实
-		for (int y = seaLevel + 1; y <= top; y++) {
-			BlockPos pos = new BlockPos(x, y, z);
-			if (chunk.getBlockState(pos).isAir()) {
-				chunk.setBlockState(pos, filler, false);
-			}
-		}
-		// 3) 地表附近的水 / 空洞填成实心
-		for (int y = Math.max(minY, top - 3); y <= top; y++) {
-			BlockPos pos = new BlockPos(x, y, z);
-			BlockState state = chunk.getBlockState(pos);
-			if (state.is(Blocks.WATER) || state.isAir()) {
-				chunk.setBlockState(pos, filler, false);
-			}
-		}
-		// 4) 顶层
-		chunk.setBlockState(new BlockPos(x, top, z), topBlock, false);
-	}
-
-	/**
-	 * 叹息旷野：一望无际的旷野。
-	 *
-	 * 和"灰雾带"（纯平）区分开：这里有 0~3 格缓起伏，还散布着**浅坑洼地**（风蚀地貌），
-	 * 让地面看上去有起伏和层次，而不是一张灰纸。
-	 */
-	private void buildSighPlain(ChunkAccess chunk, int x, int z, int minY, int seaLevel) {
-		double n = valueNoise(x / 70.0, z / 70.0, 0xA11L) * 0.7
-				+ valueNoise(x / 28.0, z / 28.0, 0xA12L) * 0.3;
-		int top = seaLevel + Math.max(0, Math.min(3, (int) Math.round((n + 1.0) * 1.8)));
-
-		int cell = 96;
-		int cellX = Math.floorDiv(x, cell);
-		int cellZ = Math.floorDiv(z, cell);
-		for (int ox = -1; ox <= 1; ox++) {
-			for (int oz = -1; oz <= 1; oz++) {
-				long bits = hashBits(cellX + ox, cellZ + oz, 0x9A11L);
-				if ((bits & 0xFF) > 110) {
-					continue;
-				}
-				double px = (cellX + ox) * cell + (bits >>> 8 & 63);
-				double pz = (cellZ + oz) * cell + (bits >>> 16 & 63);
-				double r = 10.0 + (bits >>> 24 & 15);
-				double d = Math.hypot(x - px, z - pz);
-				if (d < r) {
-					int dip = (int) Math.round(5.0 * Math.cos((d / r) * Math.PI / 2.0));
-					top -= dip;
-				}
-			}
-		}
-
-		shapeColumn(chunk, x, z, minY, seaLevel, top,
-				XishenBlocks.GRAY_GRASS_BLOCK.defaultBlockState(),
-				XishenBlocks.GRAY_DIRT.defaultBlockState());
-	}
-
-	/**
-	 * 苦肉浊林：血肉丛林的地面（树由 biome 里的 tree 特征生成，见 data/xishen/worldgen/configured_feature）。
-	 *
-	 * 这里只做地表：灰草 + 0~2 格缓起伏，给树留出生长空间。
-	 */
-	private void buildRotForest(ChunkAccess chunk, int x, int z, int minY, int seaLevel) {
-		int ground = forestGround(x, z, seaLevel);
-		shapeColumn(chunk, x, z, minY, seaLevel, ground,
-				XishenBlocks.GRAY_GRASS_BLOCK.defaultBlockState(),
-				XishenBlocks.GRAY_DIRT.defaultBlockState());
-	}
-
-	/** 血肉林的地面高度：海平面 + 0~2 格缓起伏 */
-	private int forestGround(int x, int z, int seaLevel) {
-		int h = (int) Math.round((valueNoise(x / 60.0, z / 60.0, 0xB21L) + 1.0));
-		return seaLevel + Math.max(0, Math.min(2, h));
-	}
-
-	/** 位置哈希（用于决定树的位置/高度，确定性） */
-	private static long hashBits(int x, int z, long seed) {
-		long h = seed ^ (x * 0x9E3779B97F4A7C15L) ^ (z * 0xC2B2AE3D27D4EB4FL);
-		h ^= h >>> 33;
-		h *= 0xff51afd7ed558ccdL;
-		h ^= h >>> 33;
-		return h;
-	}
-
-	/**
-	 * 虚妄山脉：脊状噪声堆出 0~60 格的山脉。
-	 *
-	 * 表层按**坡度**决定：陡壁（相邻高度差 ≥6）露灰石，缓坡和盆地一律铺灰草，
-	 * 所以不管多低的盆地都有土层，只有悬崖才露岩石。
-	 */
-	private void buildVainRange(ChunkAccess chunk, int x, int z, int minY, int seaLevel) {
-		int h = vainHeight(x, z);
-		int top = seaLevel + h;
-		int slope = Math.max(Math.max(Math.abs(h - vainHeight(x + 3, z)), Math.abs(h - vainHeight(x - 3, z))),
-				Math.max(Math.abs(h - vainHeight(x, z + 3)), Math.abs(h - vainHeight(x, z - 3))));
-		BlockState topBlock = slope >= 6
-				? XishenBlocks.GRAY_STONE.defaultBlockState()
-				: XishenBlocks.GRAY_GRASS_BLOCK.defaultBlockState();
-		shapeColumn(chunk, x, z, minY, seaLevel, top, topBlock, XishenBlocks.GRAY_STONE.defaultBlockState());
-	}
-
-	/** 虚妄山脉的高度（不含海平面） */
-	private static int vainHeight(int x, int z) {
-		double ridge = 1.0 - Math.abs(valueNoise(x / 110.0, z / 110.0, 0xC31L));
-		double detail = (valueNoise(x / 34.0, z / 34.0, 0xC32L) + 1.0) * 0.5;
-		return Math.max(0, (int) Math.round(Math.pow(ridge, 1.8) * 52.0 + detail * 10.0));
-	}
-
-	/**
-	 * 灰雾带的起伏：**纯平**（0 格）。
-	 *
-	 * 灰雾带是"什么都没有"的连接地带，平得像一张灰纸；
-	 * 起伏留给"叹息旷野"，山留给"虚妄山脉"。
-	 */
-	private static int hillHeight(int x, int z) {
-		return 0;
-	}
-
-	private static double valueNoise(double x, double z, long seed) {
-		int x0 = (int) Math.floor(x);
-		int z0 = (int) Math.floor(z);
-		double fx = smooth(x - x0);
-		double fz = smooth(z - z0);
-		double v00 = hash(seed, x0, z0);
-		double v10 = hash(seed, x0 + 1, z0);
-		double v01 = hash(seed, x0, z0 + 1);
-		double v11 = hash(seed, x0 + 1, z0 + 1);
-		double top = v00 + (v10 - v00) * fx;
-		double bottom = v01 + (v11 - v01) * fx;
-		return top + (bottom - top) * fz;
-	}
-
-	private static double smooth(double t) {
-		return t * t * (3.0 - 2.0 * t);
-	}
-
-	private static double hash(long seed, int x, int z) {
-		long h = seed;
-		h = h * 6364136223846793005L + 1442695040888963407L + x * 0x9E3779B97F4A7C15L + z * 0xC2B2AE3D27D4EB4FL;
-		h ^= h >>> 33;
-		h *= 0xff51afd7ed558ccdL;
-		h ^= h >>> 33;
-		h *= 0xc4ceb9fe1a85ec53L;
-		h ^= h >>> 33;
-		return ((h >>> 11) & 0x1FFFFFFFFFFFFFL) / (double) 0x1FFFFFFFFFFFFFL * 2.0 - 1.0;
+		GrayRealmTerrain.Column col = GrayRealmTerrain.sampleColumn(layout, pos.getX(), pos.getZ());
+		lines.add("GrayRealm region=" + (col.regionId() == null ? "gray_fog" : col.regionId())
+				+ " surfaceY=" + col.surfaceY()
+				+ String.format(" weight=%.2f", col.interiorWeight()));
 	}
 }
