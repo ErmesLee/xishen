@@ -1,6 +1,10 @@
 {
   "replace": false,
   "values": [
-    "xishen:sigh_bone_hound"
+    "xishen:sigh_bone_hound",
+    "xishen:bone_steed",
+    "xishen:bone_eagle",
+    "xishen:sigh_bone_lion",
+    "xishen:sigh_bone_behemoth"
   ]
 }

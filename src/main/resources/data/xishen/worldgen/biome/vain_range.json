@@ -83,9 +83,21 @@
     "monster": [
       {
         "type": "xishen:vain_hollow_skin",
-        "weight": 52,
+        "weight": 46,
         "minCount": 1,
         "maxCount": 2
+      },
+      {
+        "type": "xishen:vain_weasel_skin",
+        "weight": 36,
+        "minCount": 1,
+        "maxCount": 3
+      },
+      {
+        "type": "xishen:vain_stitched_behemoth",
+        "weight": 3,
+        "minCount": 1,
+        "maxCount": 1
       }
     ],
     "underground_water_creature": [],

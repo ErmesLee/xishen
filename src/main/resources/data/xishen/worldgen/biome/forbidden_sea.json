@@ -57,7 +57,44 @@
     "axolotls": [],
     "creature": [],
     "misc": [],
-    "monster": [],
+    "monster": [
+      {
+        "type": "xishen:cursed_eel",
+        "weight": 45,
+        "minCount": 2,
+        "maxCount": 4
+      },
+      {
+        "type": "xishen:thunder_flying_fish",
+        "weight": 24,
+        "minCount": 1,
+        "maxCount": 3
+      },
+      {
+        "type": "xishen:cursed_catfish",
+        "weight": 22,
+        "minCount": 1,
+        "maxCount": 2
+      },
+      {
+        "type": "xishen:abyssal_kelp_octopus",
+        "weight": 8,
+        "minCount": 1,
+        "maxCount": 1
+      },
+      {
+        "type": "xishen:cursed_sea_giant",
+        "weight": 3,
+        "minCount": 1,
+        "maxCount": 1
+      },
+      {
+        "type": "xishen:three_eyed_sea_turtle",
+        "weight": 3,
+        "minCount": 1,
+        "maxCount": 1
+      }
+    ],
     "underground_water_creature": [],
     "water_ambient": [],
     "water_creature": [

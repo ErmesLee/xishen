@@ -219,9 +219,27 @@
     "monster": [
       {
         "type": "xishen:rot_flesh_stalk",
-        "weight": 50,
+        "weight": 42,
         "minCount": 1,
         "maxCount": 2
+      },
+      {
+        "type": "xishen:flesh_tendril",
+        "weight": 38,
+        "minCount": 1,
+        "maxCount": 3
+      },
+      {
+        "type": "xishen:rot_flesh_pumpkin",
+        "weight": 24,
+        "minCount": 1,
+        "maxCount": 2
+      },
+      {
+        "type": "xishen:rot_flesh_willow",
+        "weight": 3,
+        "minCount": 1,
+        "maxCount": 1
       }
     ],
     "underground_water_creature": [],

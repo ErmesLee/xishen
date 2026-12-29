@@ -64,6 +64,8 @@ public class AbyssShadowBugEntity extends Monster {
 
 		this.targetSelector.addGoal(1, new HurtByTargetGoal(this).setAlertOthers());
 		this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, true));
+		this.targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(this, LivingEntity.class, 15, true, false,
+				e -> GrayCalamityEntity.isRivalFaction(CalamitySpec.Faction.GHOST_ABYSS, e)));
 	}
 
 	@Override

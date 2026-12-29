@@ -3,7 +3,9 @@ package com.xishen.client.mob;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.xishen.XishenMod;
 import com.xishen.entity.AbyssShadowBugEntity;
+import com.xishen.entity.CalamitySpec;
 import com.xishen.entity.CursedAbyssalFishEntity;
+import com.xishen.entity.GrayCalamityEntity;
 import com.xishen.entity.GrayMistWraithEntity;
 import com.xishen.entity.RotFleshStalkEntity;
 import com.xishen.entity.SighBoneHoundEntity;
@@ -23,8 +25,11 @@ import net.minecraft.client.renderer.entity.layers.EyesLayer;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.Entity;
 
+import java.util.EnumMap;
+import java.util.Map;
+
 /**
- * 6 种灰界原生生物的客户端 3D 模型层、渲染器与发光眼/咒文层统一注册入口。
+ * 32 种灰界原生生物的客户端 3D 模型层、渲染器与发光眼/咒文层统一注册入口。
  */
 public final class GrayRealmMobRenderers {
 	private GrayRealmMobRenderers() {
@@ -43,6 +48,8 @@ public final class GrayRealmMobRenderers {
 	public static final ModelLayerLocation GRAY_MIST_WRAITH_LAYER =
 			new ModelLayerLocation(XishenMod.id("gray_mist_wraith"), "main");
 
+	private static final Map<CalamitySpec, ModelLayerLocation> CALAMITY_LAYERS = new EnumMap<>(CalamitySpec.class);
+
 	public static void register() {
 		EntityModelLayerRegistry.registerModelLayer(ABYSS_SHADOW_BUG_LAYER, AbyssShadowBugModel::createBodyLayer);
 		EntityModelLayerRegistry.registerModelLayer(CURSED_ABYSSAL_FISH_LAYER, CursedAbyssalFishModel::createBodyLayer);
@@ -57,6 +64,13 @@ public final class GrayRealmMobRenderers {
 		EntityRendererRegistry.register(XishenEntities.ROT_FLESH_STALK, RotFleshStalkRenderer::new);
 		EntityRendererRegistry.register(XishenEntities.VAIN_HOLLOW_SKIN, VainHollowSkinRenderer::new);
 		EntityRendererRegistry.register(XishenEntities.GRAY_MIST_WRAITH, GrayMistWraithRenderer::new);
+
+		for (CalamitySpec spec : CalamitySpec.ALL) {
+			ModelLayerLocation layer = new ModelLayerLocation(XishenMod.id(spec.id), "main");
+			CALAMITY_LAYERS.put(spec, layer);
+			EntityModelLayerRegistry.registerModelLayer(layer, () -> CalamityModelFactory.createLayer(spec.modelKind));
+			EntityRendererRegistry.register(XishenEntities.getCalamity(spec), ctx -> new CalamityRenderer(ctx, spec, layer));
+		}
 	}
 
 	private static final class SimpleGlowLayer<T extends Entity, M extends EntityModel<T>> extends EyesLayer<T, M> {
@@ -175,6 +189,33 @@ public final class GrayRealmMobRenderers {
 		@Override
 		public ResourceLocation getTextureLocation(GrayMistWraithEntity entity) {
 			return TEX;
+		}
+	}
+
+	private static final class CalamityRenderer
+			extends MobRenderer<GrayCalamityEntity, CalamityModelFactory.CalamityModel> {
+		private final CalamitySpec spec;
+		private final ResourceLocation tex;
+
+		CalamityRenderer(EntityRendererProvider.Context ctx, CalamitySpec spec, ModelLayerLocation layer) {
+			super(ctx, new CalamityModelFactory.CalamityModel(ctx.bakeLayer(layer), spec.modelKind),
+					Math.min(1.8F, Math.max(0.4F, spec.hitboxW * 0.55F)));
+			this.spec = spec;
+			this.tex = XishenMod.id("textures/entity/" + spec.id + ".png");
+			if (spec.hasGlowLayer) {
+				this.addLayer(new SimpleGlowLayer<>(this, XishenMod.id("textures/entity/" + spec.id + "_glow.png")));
+			}
+		}
+
+		@Override
+		protected void scale(GrayCalamityEntity entity, PoseStack poseStack, float partialTick) {
+			float s = this.spec.renderScale;
+			poseStack.scale(s, s, s);
+		}
+
+		@Override
+		public ResourceLocation getTextureLocation(GrayCalamityEntity entity) {
+			return this.tex;
 		}
 	}
 }

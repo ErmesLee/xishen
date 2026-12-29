@@ -64,6 +64,8 @@ public class SighBoneHoundEntity extends Monster {
 
 		this.targetSelector.addGoal(1, new HurtByTargetGoal(this));
 		this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, true));
+		this.targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(this, LivingEntity.class, 15, true, false,
+				e -> GrayCalamityEntity.isRivalFaction(CalamitySpec.Faction.SIGH_PLAIN, e)));
 	}
 
 	@Override

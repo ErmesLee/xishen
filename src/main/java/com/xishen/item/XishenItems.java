@@ -1,6 +1,7 @@
 package com.xishen.item;
 
 import com.xishen.XishenMod;
+import com.xishen.entity.CalamitySpec;
 import com.xishen.entity.XishenEntities;
 
 import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
@@ -19,7 +20,9 @@ import net.minecraft.world.item.SwordItem;
 import net.minecraft.world.item.Tiers;
 
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 模组物品注册：
@@ -113,7 +116,10 @@ public final class XishenItems {
 	/** 娼神道：魅香粉（迷心清仇恨脱战） */
 	public static final Item ALLURE_INCENSE = reg("allure_incense", new AllureIncenseItem(new Item.Properties().stacksTo(16)));
 
-	// ---------------------------------------------------------------- 灰界原生生物刷怪蛋
+	/** 鬼嘲深渊特产：五毒酒（五大毒首掉落，饮用后狂暴增益伴随短暂眩晕） */
+	public static final Item FIVE_VENOM_WINE = reg("five_venom_wine", new FiveVenomWineItem(new Item.Properties().stacksTo(16)));
+
+	// ---------------------------------------------------------------- 灰界原生生物刷怪蛋（32 种）
 
 	public static final Item ABYSS_SHADOW_BUG_SPAWN_EGG = reg("abyss_shadow_bug_spawn_egg",
 			new SpawnEggItem(XishenEntities.ABYSS_SHADOW_BUG, 0x121216, 0xD81E2E, new Item.Properties()));
@@ -133,6 +139,20 @@ public final class XishenItems {
 	public static final Item GRAY_MIST_WRAITH_SPAWN_EGG = reg("gray_mist_wraith_spawn_egg",
 			new SpawnEggItem(XishenEntities.GRAY_MIST_WRAITH, 0x3A3D42, 0xC8D2DC, new Item.Properties()));
 
+	private static final Map<CalamitySpec, Item> CALAMITY_SPAWN_EGGS = new EnumMap<>(CalamitySpec.class);
+
+	static {
+		for (CalamitySpec spec : CalamitySpec.ALL) {
+			Item egg = reg(spec.id + "_spawn_egg", new SpawnEggItem(
+					XishenEntities.getCalamity(spec), spec.eggPrimary, spec.eggSecondary, new Item.Properties()));
+			CALAMITY_SPAWN_EGGS.put(spec, egg);
+		}
+	}
+
+	public static Item getCalamitySpawnEgg(CalamitySpec spec) {
+		return CALAMITY_SPAWN_EGGS.get(spec);
+	}
+
 	public static void register() {
 		ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.SPAWN_EGGS).register(entries -> {
 			entries.accept(ABYSS_SHADOW_BUG_SPAWN_EGG);
@@ -141,11 +161,18 @@ public final class XishenItems {
 			entries.accept(ROT_FLESH_STALK_SPAWN_EGG);
 			entries.accept(VAIN_HOLLOW_SKIN_SPAWN_EGG);
 			entries.accept(GRAY_MIST_WRAITH_SPAWN_EGG);
+			for (CalamitySpec spec : CalamitySpec.ALL) {
+				entries.accept(CALAMITY_SPAWN_EGGS.get(spec));
+			}
+		});
+		ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.FOOD_AND_DRINKS).register(entries -> {
+			entries.accept(FIVE_VENOM_WINE);
 		});
 		ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.COMBAT).register(entries -> {
 			entries.accept(GRAY_STONE_SWORD);
 			entries.accept(FLESH_SWORD);
 			entries.accept(OPERA_MASK);
+			entries.accept(FIVE_VENOM_WINE);
 		});
 		ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.TOOLS_AND_UTILITIES).register(entries -> {
 			entries.accept(GRAY_STONE_PICKAXE);

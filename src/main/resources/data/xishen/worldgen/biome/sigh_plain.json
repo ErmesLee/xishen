@@ -60,13 +60,37 @@
     "monster": [
       {
         "type": "xishen:sigh_bone_hound",
-        "weight": 55,
+        "weight": 46,
         "minCount": 1,
         "maxCount": 3
       },
       {
-        "type": "xishen:gray_mist_wraith",
+        "type": "xishen:bone_steed",
+        "weight": 30,
+        "minCount": 1,
+        "maxCount": 2
+      },
+      {
+        "type": "xishen:bone_eagle",
+        "weight": 22,
+        "minCount": 1,
+        "maxCount": 2
+      },
+      {
+        "type": "xishen:sigh_bone_lion",
         "weight": 8,
+        "minCount": 1,
+        "maxCount": 1
+      },
+      {
+        "type": "xishen:sigh_bone_behemoth",
+        "weight": 3,
+        "minCount": 1,
+        "maxCount": 1
+      },
+      {
+        "type": "xishen:gray_mist_wraith",
+        "weight": 6,
         "minCount": 1,
         "maxCount": 1
       }
