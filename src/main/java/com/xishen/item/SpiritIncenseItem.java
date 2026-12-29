@@ -1,5 +1,6 @@
 package com.xishen.item;
 
+import com.xishen.path.PathAttachments;
 import com.xishen.path.PathProficiency;
 import com.xishen.path.PathType;
 import com.xishen.path.PathValues;
@@ -20,8 +21,8 @@ import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 
 /**
- * 巫神道专属道具「引魂香」：于夜晚或灰界地面焚香祝祷（12 秒冷却），
- * 升起魂火香烟并积累巫神道熟练度（灰界内效果更盛）。
+ * 巫神道专属道具「引魂香」：于夜晚或灰界地面焚香祝祷（12 秒冷却）。
+ * 凡人阶段仅升起普通祭祀青烟；觉醒巫神道后引动幽蓝魂火共鸣。
  */
 public class SpiritIncenseItem extends Item {
 	public SpiritIncenseItem(Properties properties) {
@@ -49,10 +50,13 @@ public class SpiritIncenseItem extends Item {
 			double px = pos.getX() + 0.5;
 			double py = pos.getY() + 0.2;
 			double pz = pos.getZ() + 0.5;
+			boolean awakenedWu = PathAttachments.get(sp).isChosen(PathType.WU);
 
-			sl.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, px, py + 0.3, pz, 14, 0.25, 0.5, 0.25, 0.02);
 			sl.sendParticles(ParticleTypes.CAMPFIRE_COSY_SMOKE, px, py + 0.4, pz, 8, 0.15, 0.4, 0.15, 0.03);
-			level.playSound(null, px, py, pz, SoundEvents.SOUL_ESCAPE.value(), SoundSource.PLAYERS, 1.0F, 0.9F);
+			if (awakenedWu) {
+				sl.sendParticles(ParticleTypes.SOUL_FIRE_FLAME, px, py + 0.3, pz, 14, 0.25, 0.5, 0.25, 0.02);
+				level.playSound(null, px, py, pz, SoundEvents.SOUL_ESCAPE.value(), SoundSource.PLAYERS, 1.0F, 0.9F);
+			}
 			level.playSound(null, px, py, pz, SoundEvents.FLINTANDSTEEL_USE, SoundSource.PLAYERS, 0.7F, 1.2F);
 
 			context.getItemInHand().consume(1, player);
@@ -62,7 +66,7 @@ public class SpiritIncenseItem extends Item {
 			PathProficiency.gain(sp, PathType.WU, gain);
 			sp.displayClientMessage(Component.translatable(
 					inGrayRealm ? "message.xishen.shaman.incense_gray" : "message.xishen.shaman.incense_night", gain)
-					.withStyle(ChatFormatting.DARK_AQUA), true);
+					.withStyle(awakenedWu ? ChatFormatting.DARK_AQUA : ChatFormatting.GRAY), true);
 		}
 		return InteractionResult.sidedSuccess(level.isClientSide);
 	}

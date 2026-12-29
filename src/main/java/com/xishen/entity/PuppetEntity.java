@@ -1,6 +1,7 @@
 package com.xishen.entity;
 
 import com.xishen.item.XishenItems;
+import com.xishen.path.PathAttachments;
 import com.xishen.path.PathProficiency;
 import com.xishen.path.PathType;
 import com.xishen.path.PathValues;
@@ -27,7 +28,6 @@ import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
-import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -36,13 +36,23 @@ import net.minecraft.world.phys.Vec3;
 import java.util.UUID;
 
 /**
- * 偶神道专属实体「提线木偶」：绑定制作者 UUID，支持三种操控模式（驻守 / 跟随 / 巡演）、
- * 木板修补与潜行收回。操控与修补木偶可积累偶神道职业熟练度。
+ * 偶神道专属实体「提线木偶」：
+ * <ul>
+ *   <li><b>未觉醒偶神道（凡人阶段）</b>：纯粹的静态木偶，无法自主移动；右键只能手动牵线摆弄动作（摆臂/行礼/转身演练）与木板修补，积累偶道熟练度</li>
+ *   <li><b>已觉醒偶神道（超凡阶段）</b>：解锁灵丝驱动，右键可切换「驻守 / 跟随主人 / 环绕巡演」自主行动模式</li>
+ *   <li>潜行右键可随时将木偶收回背包</li>
+ * </ul>
  */
 public class PuppetEntity extends PathfinderMob {
 	public static final int MODE_STAND = 0;
 	public static final int MODE_FOLLOW = 1;
 	public static final int MODE_PATROL = 2;
+
+	private static final String[] MANUAL_POSE_KEYS = {
+			"message.xishen.puppet.manual.salute",
+			"message.xishen.puppet.manual.wave",
+			"message.xishen.puppet.manual.bow"
+	};
 
 	private static final EntityDataAccessor<Integer> DATA_MODE =
 			SynchedEntityData.defineId(PuppetEntity.class, EntityDataSerializers.INT);
@@ -50,6 +60,7 @@ public class PuppetEntity extends PathfinderMob {
 	private UUID ownerUuid;
 	private double homeX;
 	private double homeZ;
+	private int manualPoseIndex = 0;
 	private long lastCommandTick = -9999L;
 
 	public PuppetEntity(EntityType<? extends PathfinderMob> type, Level level) {
@@ -61,7 +72,7 @@ public class PuppetEntity extends PathfinderMob {
 		return Mob.createMobAttributes()
 				.add(Attributes.MAX_HEALTH, 20.0)
 				.add(Attributes.MOVEMENT_SPEED, 0.28)
-				.add(Attributes.KNOCKBACK_RESISTANCE, 0.4);
+				.add(Attributes.KNOCKBACK_RESISTANCE, 0.6);
 	}
 
 	@Override
@@ -73,8 +84,7 @@ public class PuppetEntity extends PathfinderMob {
 	@Override
 	protected void registerGoals() {
 		this.goalSelector.addGoal(0, new FloatGoal(this));
-		this.goalSelector.addGoal(2, new LookAtPlayerGoal(this, Player.class, 8.0F));
-		this.goalSelector.addGoal(3, new RandomLookAroundGoal(this));
+		this.goalSelector.addGoal(2, new LookAtPlayerGoal(this, Player.class, 6.0F));
 	}
 
 	public void setOwner(Player player) {
@@ -95,6 +105,14 @@ public class PuppetEntity extends PathfinderMob {
 		this.entityData.set(DATA_MODE, mode % 3);
 	}
 
+	private boolean isOwnerAwakenedOu() {
+		if (this.ownerUuid == null) {
+			return false;
+		}
+		Player owner = this.level().getPlayerByUUID(this.ownerUuid);
+		return owner != null && PathAttachments.get(owner).isChosen(PathType.OU);
+	}
+
 	@Override
 	public void aiStep() {
 		super.aiStep();
@@ -104,7 +122,15 @@ public class PuppetEntity extends PathfinderMob {
 		int mode = getMode();
 		if (mode == MODE_STAND) {
 			this.getNavigation().stop();
-		} else if (mode == MODE_FOLLOW && this.ownerUuid != null && this.tickCount % 10 == 0) {
+			return;
+		}
+		// 仅当主人已觉醒「偶神道」时，木偶才能依靠灵丝自主行走跟随或巡演
+		if (!isOwnerAwakenedOu()) {
+			setMode(MODE_STAND);
+			this.getNavigation().stop();
+			return;
+		}
+		if (mode == MODE_FOLLOW && this.ownerUuid != null && this.tickCount % 10 == 0) {
 			Player owner = this.level().getPlayerByUUID(this.ownerUuid);
 			if (owner != null && owner.isAlive() && owner.level() == this.level()) {
 				double distSq = this.distanceToSqr(owner);
@@ -139,7 +165,7 @@ public class PuppetEntity extends PathfinderMob {
 			return InteractionResult.FAIL;
 		}
 
-		// 潜行右键：直接把木偶完整收回背包
+		// 潜行右键：收回背包
 		if (player.isShiftKeyDown()) {
 			ItemStack drop = new ItemStack(XishenItems.WOODEN_PUPPET);
 			if (!player.getInventory().add(drop)) {
@@ -152,11 +178,10 @@ public class PuppetEntity extends PathfinderMob {
 		}
 
 		ItemStack stack = player.getItemInHand(hand);
-		// 手持任意木板且木偶受损：修补木偶
+		// 手持任意木板且木偶受损：手工修补（凡人也可做）
 		if (stack.is(ItemTags.PLANKS) && this.getHealth() < this.getMaxHealth()) {
 			stack.consume(1, player);
 			this.heal(8.0F);
-			spawnPuppetParticles();
 			this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
 					SoundEvents.WOOD_PLACE, SoundSource.PLAYERS, 0.8F, 1.1F);
 			PathProficiency.gain(serverPlayer, PathType.OU, PathValues.OU_PER_REPAIR);
@@ -165,14 +190,41 @@ public class PuppetEntity extends PathfinderMob {
 			return InteractionResult.SUCCESS;
 		}
 
-		// 其余右键：下达提线操控指令（驻守 -> 跟随 -> 环绕巡演）
+		boolean awakenedOu = PathAttachments.get(serverPlayer).isChosen(PathType.OU);
+		long now = this.level().getGameTime();
+
+		if (!awakenedOu) {
+			// 凡人阶段：只能原地手动提线摆弄动作，不能自主移动
+			setMode(MODE_STAND);
+			this.getLookControl().setLookAt(player, 90.0F, 90.0F);
+			this.setYRot(player.getYRot() + 180.0F);
+			this.setYHeadRot(this.getYRot());
+			this.swing(InteractionHand.MAIN_HAND);
+			this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
+					SoundEvents.WOOD_HIT, SoundSource.PLAYERS, 0.6F, 1.3F);
+
+			String poseKey = MANUAL_POSE_KEYS[this.manualPoseIndex % MANUAL_POSE_KEYS.length];
+			this.manualPoseIndex++;
+			serverPlayer.displayClientMessage(Component.translatable(poseKey).withStyle(ChatFormatting.YELLOW), true);
+
+			if (now - this.lastCommandTick >= 160L) { // 8 秒冷却
+				this.lastCommandTick = now;
+				PathProficiency.gain(serverPlayer, PathType.OU, PathValues.OU_PER_COMMAND);
+			}
+			return InteractionResult.SUCCESS;
+		}
+
+		// 已觉醒偶神道：解锁灵丝驱动（驻守 -> 跟随 -> 环绕巡演）
 		int nextMode = (getMode() + 1) % 3;
 		setMode(nextMode);
 		if (nextMode == MODE_PATROL) {
 			this.homeX = this.getX();
 			this.homeZ = this.getZ();
 		}
-		spawnPuppetParticles();
+		if (this.level() instanceof ServerLevel sl) {
+			Vec3 p = this.position();
+			sl.sendParticles(ParticleTypes.ENCHANT, p.x, p.y + 1.2, p.z, 10, 0.3, 0.5, 0.3, 0.05);
+		}
 		this.level().playSound(null, this.getX(), this.getY(), this.getZ(),
 				SoundEvents.FISHING_BOBBER_THROW, SoundSource.PLAYERS, 0.6F, 1.35F);
 
@@ -183,19 +235,11 @@ public class PuppetEntity extends PathfinderMob {
 		};
 		serverPlayer.displayClientMessage(Component.translatable(modeKey).withStyle(ChatFormatting.LIGHT_PURPLE), true);
 
-		long now = this.level().getGameTime();
-		if (now - this.lastCommandTick >= 160L) { // 8 秒冷却防止狂点刷偶道熟练度
+		if (now - this.lastCommandTick >= 160L) {
 			this.lastCommandTick = now;
 			PathProficiency.gain(serverPlayer, PathType.OU, PathValues.OU_PER_COMMAND);
 		}
 		return InteractionResult.SUCCESS;
-	}
-
-	private void spawnPuppetParticles() {
-		if (this.level() instanceof ServerLevel sl) {
-			Vec3 p = this.position();
-			sl.sendParticles(ParticleTypes.ENCHANT, p.x, p.y + 1.2, p.z, 10, 0.3, 0.5, 0.3, 0.05);
-		}
 	}
 
 	@Override

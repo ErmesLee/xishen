@@ -1,6 +1,7 @@
 package com.xishen.item;
 
 import com.xishen.XishenMod;
+import com.xishen.path.PathAttachments;
 import com.xishen.path.PathProficiency;
 import com.xishen.path.PathType;
 import com.xishen.path.PathValues;
@@ -19,6 +20,7 @@ import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
 import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
@@ -26,25 +28,44 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 
 /**
- * 医神道专属道具「清毒药散」：驱散自身或目标身上 1 个有害负面效果（边界灰蚀除外），并积累医神道熟练度。
+ * 医神道专属道具「清毒药散」：
+ * <ul>
+ *   <li><b>未觉醒医神道（凡人阶段）</b>：普通草药仅可解中毒、饥饿、反胃、虚弱、缓慢等凡俗病痛，无法驱散凋零/灰蚀等超凡侵蚀</li>
+ *   <li><b>已觉醒医神道（超凡阶段）</b>：升格为神医药散，亦可驱散凋零、黑暗与普通灰蚀（边界灰蚀仍不可驱散）</li>
+ * </ul>
  */
 public class HerbalPoulticeItem extends Item {
 	public HerbalPoulticeItem(Properties properties) {
 		super(properties);
 	}
 
-	private static Holder<MobEffect> findCurableHarmful(LivingEntity entity) {
-		for (MobEffectInstance inst : entity.getActiveEffects()) {
-			MobEffect effect = inst.getEffect().value();
-			if (effect.getCategory() == MobEffectCategory.HARMFUL && effect != XishenMod.GRAY_EROSION_EDGE) {
-				return inst.getEffect();
+	private static boolean isMundaneAilment(Holder<MobEffect> holder) {
+		return holder.equals(MobEffects.POISON)
+				|| holder.equals(MobEffects.HUNGER)
+				|| holder.equals(MobEffects.CONFUSION)
+				|| holder.equals(MobEffects.WEAKNESS)
+				|| holder.equals(MobEffects.MOVEMENT_SLOWDOWN)
+				|| holder.equals(MobEffects.DIG_SLOWDOWN)
+				|| holder.equals(MobEffects.BLINDNESS);
+	}
+
+	private static Holder<MobEffect> findCurableHarmful(LivingEntity patient, boolean awakenedYi) {
+		for (MobEffectInstance inst : patient.getActiveEffects()) {
+			Holder<MobEffect> holder = inst.getEffect();
+			MobEffect effect = holder.value();
+			if (effect.getCategory() != MobEffectCategory.HARMFUL || effect == XishenMod.GRAY_EROSION_EDGE) {
+				continue;
+			}
+			if (awakenedYi || isMundaneAilment(holder)) {
+				return holder;
 			}
 		}
 		return null;
 	}
 
 	private boolean cure(ServerPlayer doctor, LivingEntity patient, ItemStack stack) {
-		Holder<MobEffect> targetEffect = findCurableHarmful(patient);
+		boolean awakenedYi = PathAttachments.get(doctor).isChosen(PathType.YI);
+		Holder<MobEffect> targetEffect = findCurableHarmful(patient, awakenedYi);
 		if (targetEffect == null) {
 			return false;
 		}
@@ -68,9 +89,12 @@ public class HerbalPoulticeItem extends Item {
 	@Override
 	public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
 		ItemStack stack = player.getItemInHand(hand);
-		if (findCurableHarmful(player) == null) {
+		boolean awakenedYi = PathAttachments.get(player).isChosen(PathType.YI);
+		if (findCurableHarmful(player, awakenedYi) == null) {
 			if (!level.isClientSide && player instanceof ServerPlayer sp) {
-				sp.displayClientMessage(Component.translatable("message.xishen.medicine.no_ailment")
+				boolean hasSupernatural = findCurableHarmful(player, true) != null;
+				sp.displayClientMessage(Component.translatable(
+						hasSupernatural ? "message.xishen.medicine.supernatural_ailment" : "message.xishen.medicine.no_ailment")
 						.withStyle(ChatFormatting.GRAY), true);
 			}
 			return InteractionResultHolder.pass(stack);
@@ -83,7 +107,8 @@ public class HerbalPoulticeItem extends Item {
 
 	@Override
 	public InteractionResult interactLivingEntity(ItemStack stack, Player player, LivingEntity target, InteractionHand hand) {
-		if (findCurableHarmful(target) == null) {
+		boolean awakenedYi = PathAttachments.get(player).isChosen(PathType.YI);
+		if (findCurableHarmful(target, awakenedYi) == null) {
 			return InteractionResult.PASS;
 		}
 		if (!player.level().isClientSide && player instanceof ServerPlayer sp) {

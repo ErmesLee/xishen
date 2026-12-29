@@ -1,5 +1,6 @@
 package com.xishen.item;
 
+import com.xishen.path.PathAttachments;
 import com.xishen.path.PathProficiency;
 import com.xishen.path.PathType;
 import com.xishen.path.PathValues;
@@ -22,15 +23,26 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
-import net.minecraft.world.phys.AABB;
 
 /**
- * 卜神道专属道具「铜钱龟甲」：摇卦占卜（45 秒冷却），真实探测周围隐藏矿脉方位、
- * 附近敌对生灵数量或天象，并记下卦象指引；完成起卦即积累卜神道熟练度。
+ * 卜神道专属道具「铜钱龟甲」：
+ * <ul>
+ *   <li><b>未觉醒卜神道（凡人阶段）</b>：凡俗摇钱起卦（45 秒冷却），推演《易》卦辞、观天时晴雨昼夜，积累卜道熟练度（无透视探矿等超凡神通）</li>
+ *   <li><b>已觉醒卜神道（超凡阶段）</b>：解锁真正灵应，可感应地下珍矿方位、感知周围敌意并触发「卦象应验」额外成长</li>
+ * </ul>
  */
 public class DivinationShellItem extends Item {
 	private static final String[] TRIGRAM_NAMES = {
 			"乾为天", "坤为地", "水雷屯", "山水蒙", "火天大有", "雷风恒", "泽火革", "风泽中孚"
+	};
+
+	private static final String[] MORTAL_OMENS = {
+			"潜龙勿用，宜静守待时。",
+			"履霜坚冰至，行路须慎微。",
+			"云雷经纶，动中求稳则吉。",
+			"日丽中天，远行游历有所得。",
+			"风雷相薄，莫轻涉险地。",
+			"同人于野，涉大川而利。"
 	};
 
 	public DivinationShellItem(Properties properties) {
@@ -45,36 +57,43 @@ public class DivinationShellItem extends Item {
 		}
 		if (!level.isClientSide && player instanceof ServerPlayer sp && level instanceof ServerLevel sl) {
 			String hexagram = TRIGRAM_NAMES[level.random.nextInt(TRIGRAM_NAMES.length)];
-
-			// 真实占卜探测：优先寻近处稀有矿脉 -> 否则卜算周围凶兆敌怪 -> 否则卜算天时
-			BlockPos foundOre = findNearbyOre(sl, player.blockPosition(), 18);
-			int hostiles = sl.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,
-					player.getBoundingBox().inflate(28.0), e -> e instanceof Enemy && e.isAlive()).size();
+			boolean awakenedBu = PathAttachments.get(sp).isChosen(PathType.BU);
 
 			Component omen;
-			if (foundOre != null) {
-				String dir = directionText(foundOre.getX() - player.getBlockX(), foundOre.getZ() - player.getBlockZ());
-				int dist = (int) Math.round(Math.sqrt(foundOre.distSqr(player.blockPosition())));
-				String depthHint = foundOre.getY() < player.getBlockY() - 3 ? "深处" : (foundOre.getY() > player.getBlockY() + 3 ? "高处" : "平层");
-				omen = Component.translatable("message.xishen.divination.ore", hexagram, dir, depthHint, dist);
-				PathProficiency.armDivinationOmen(sp.getUUID(), foundOre, level.getGameTime() + 1200L);
-			} else if (hostiles > 0) {
-				omen = Component.translatable("message.xishen.divination.danger", hexagram, hostiles);
+			if (!awakenedBu) {
+				// 凡人阶段：纯传统摇卦观象，没有透视探矿/雷达能力
+				String weather = sl.isThundering() ? "雷云压顶" : (sl.isRaining() ? "细雨微寒" : "天光清明");
+				String verse = MORTAL_OMENS[level.random.nextInt(MORTAL_OMENS.length)];
+				omen = Component.translatable("message.xishen.divination.mortal", hexagram, weather, verse);
 			} else {
-				String weather = sl.isThundering() ? "雷霆将至" : (sl.isRaining() ? "阴雨绵绵" : "清风无波");
-				omen = Component.translatable("message.xishen.divination.calm", hexagram, weather);
+				// 觉醒卜神道后：解锁真灵感应（探测珍矿方位 / 感知敌意 / 挂起卦象应验）
+				BlockPos foundOre = findNearbyOre(sl, player.blockPosition(), 18);
+				int hostiles = sl.getEntitiesOfClass(net.minecraft.world.entity.LivingEntity.class,
+						player.getBoundingBox().inflate(28.0), e -> e instanceof Enemy && e.isAlive()).size();
+
+				if (foundOre != null) {
+					String dir = directionText(foundOre.getX() - player.getBlockX(), foundOre.getZ() - player.getBlockZ());
+					int dist = (int) Math.round(Math.sqrt(foundOre.distSqr(player.blockPosition())));
+					String depthHint = foundOre.getY() < player.getBlockY() - 3 ? "深处"
+							: (foundOre.getY() > player.getBlockY() + 3 ? "高处" : "平层");
+					omen = Component.translatable("message.xishen.divination.ore", hexagram, dir, depthHint, dist);
+					PathProficiency.armDivinationOmen(sp.getUUID(), foundOre, level.getGameTime() + 1200L);
+				} else if (hostiles > 0) {
+					omen = Component.translatable("message.xishen.divination.danger", hexagram, hostiles);
+				} else {
+					String weather = sl.isThundering() ? "雷霆将至" : (sl.isRaining() ? "阴雨绵绵" : "清风无波");
+					omen = Component.translatable("message.xishen.divination.calm", hexagram, weather);
+				}
+				sl.sendParticles(ParticleTypes.END_ROD, player.getX(), player.getY() + 1.4, player.getZ(),
+						14, 0.45, 0.45, 0.45, 0.04);
 			}
 
-			sl.sendParticles(ParticleTypes.END_ROD, player.getX(), player.getY() + 1.4, player.getZ(),
-					14, 0.45, 0.45, 0.45, 0.04);
 			level.playSound(null, player.getX(), player.getY(), player.getZ(),
-					SoundEvents.AMETHYST_CLUSTER_STEP, SoundSource.PLAYERS, 1.0F, 1.4F);
-			level.playSound(null, player.getX(), player.getY(), player.getZ(),
-					SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.6F, 0.9F);
+					SoundEvents.AMETHYST_CLUSTER_STEP, SoundSource.PLAYERS, 0.85F, 1.35F);
 
 			player.getCooldowns().addCooldown(this, 900); // 45 秒冷却
 			PathProficiency.gain(sp, PathType.BU, PathValues.BU_PER_DIVINE);
-			sp.sendSystemMessage(omen.copy().withStyle(ChatFormatting.AQUA));
+			sp.sendSystemMessage(omen.copy().withStyle(awakenedBu ? ChatFormatting.AQUA : ChatFormatting.GRAY));
 		}
 		return InteractionResultHolder.sidedSuccess(stack, level.isClientSide);
 	}
@@ -82,7 +101,6 @@ public class DivinationShellItem extends Item {
 	private static BlockPos findNearbyOre(ServerLevel level, BlockPos origin, int radius) {
 		BlockPos best = null;
 		double bestDist = Double.MAX_VALUE;
-		// 步长 2 快速扫描 3D 立方体，兼顾精度与极低耗时
 		for (int dx = -radius; dx <= radius; dx += 2) {
 			for (int dz = -radius; dz <= radius; dz += 2) {
 				for (int dy = -12; dy <= 10; dy += 2) {

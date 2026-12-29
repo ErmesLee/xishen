@@ -1,5 +1,6 @@
 package com.xishen.item;
 
+import com.xishen.path.PathAttachments;
 import com.xishen.path.PathProficiency;
 import com.xishen.path.PathType;
 import com.xishen.path.PathValues;
@@ -72,10 +73,13 @@ public class OperaMaskItem extends Item implements Equipable {
 						mob.getLookControl().setLookAt(player, 30.0F, 30.0F);
 					}
 				}
+				boolean awakenedXi = PathAttachments.get(serverPlayer).isChosen(PathType.XI);
 				sl.sendParticles(ParticleTypes.NOTE, player.getX(), player.getY() + 2.1, player.getZ(),
 						6 + watchers * 2, 0.7, 0.4, 0.7, 0.5);
-				sl.sendParticles(ParticleTypes.FIREWORK, player.getX(), player.getY() + 1.5, player.getZ(),
-						8, 0.5, 0.5, 0.5, 0.08);
+				if (awakenedXi) {
+					sl.sendParticles(ParticleTypes.FIREWORK, player.getX(), player.getY() + 1.5, player.getZ(),
+							8, 0.5, 0.5, 0.5, 0.08);
+				}
 				level.playSound(null, player.getX(), player.getY(), player.getZ(),
 						SoundEvents.NOTE_BLOCK_CHIME.value(), SoundSource.PLAYERS, 1.0F, 1.15F);
 				level.playSound(null, player.getX(), player.getY(), player.getZ(),

@@ -1,5 +1,6 @@
 package com.xishen.item;
 
+import com.xishen.path.PathAttachments;
 import com.xishen.path.PathProficiency;
 import com.xishen.path.PathType;
 import com.xishen.path.PathValues;
@@ -22,8 +23,11 @@ import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.phys.Vec3;
 
 /**
- * 巫神道专属法器「巫祝铃」：对着亡灵生物右键摇铃镇魂超度（8 秒冷却），
- * 施加魂震击退与微弱镇魂伤害，并积累巫神道熟练度。
+ * 巫神道专属法器「巫祝铃」：
+ * <ul>
+ *   <li><b>未觉醒巫神道（凡人阶段）</b>：对着亡灵摇铃诵经祈福，仅为凡俗祭仪演练（无魔法伤害、无击退）</li>
+ *   <li><b>已觉醒巫神道（超凡阶段）</b>：摇铃引动魂力，对亡灵造成魔法伤害与镇魂击退</li>
+ * </ul>
  */
 public class ShamanBellItem extends Item {
 	public ShamanBellItem(Properties properties) {
@@ -40,22 +44,32 @@ public class ShamanBellItem extends Item {
 		}
 		if (!player.level().isClientSide && player instanceof ServerPlayer sp
 				&& player.level() instanceof ServerLevel sl) {
-			Vec3 push = target.position().subtract(player.position()).normalize();
-			target.push(push.x * 0.7, 0.25, push.z * 0.7);
-			target.hurt(sl.damageSources().magic(), 2.0F);
+			boolean awakenedWu = PathAttachments.get(sp).isChosen(PathType.WU);
 
-			sl.sendParticles(ParticleTypes.SOUL, target.getX(), target.getY() + 1.0, target.getZ(),
-					12, 0.35, 0.5, 0.35, 0.06);
 			sl.playSound(null, target.getX(), target.getY(), target.getZ(),
-					SoundEvents.BELL_BLOCK, SoundSource.PLAYERS, 0.9F, 1.35F);
+					SoundEvents.BELL_BLOCK, SoundSource.PLAYERS, 0.9F, awakenedWu ? 1.35F : 1.1F);
+
+			if (awakenedWu) {
+				// 已觉醒巫神道：真正触发镇魂法力
+				Vec3 push = target.position().subtract(player.position()).normalize();
+				target.push(push.x * 0.7, 0.25, push.z * 0.7);
+				target.hurt(sl.damageSources().magic(), 2.0F);
+				sl.sendParticles(ParticleTypes.SOUL, target.getX(), target.getY() + 1.0, target.getZ(),
+						12, 0.35, 0.5, 0.35, 0.06);
+				sp.displayClientMessage(Component.translatable("message.xishen.shaman.exorcised",
+						target.getDisplayName(), PathValues.WU_PER_EXORCISE).withStyle(ChatFormatting.DARK_AQUA), true);
+			} else {
+				// 凡人阶段：仅摇铃祝祷，不具伤害与击退法术
+				sl.sendParticles(ParticleTypes.NOTE, target.getX(), target.getY() + 1.8, target.getZ(),
+						4, 0.25, 0.2, 0.25, 0.2);
+				sp.displayClientMessage(Component.translatable("message.xishen.shaman.chanted",
+						target.getDisplayName(), PathValues.WU_PER_EXORCISE).withStyle(ChatFormatting.GRAY), true);
+			}
 
 			EquipmentSlot slot = hand == InteractionHand.MAIN_HAND ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND;
 			stack.hurtAndBreak(1, player, slot);
 			player.getCooldowns().addCooldown(this, 160); // 8 秒冷却
-
 			PathProficiency.gain(sp, PathType.WU, PathValues.WU_PER_EXORCISE);
-			sp.displayClientMessage(Component.translatable("message.xishen.shaman.exorcised",
-					target.getDisplayName(), PathValues.WU_PER_EXORCISE).withStyle(ChatFormatting.DARK_AQUA), true);
 		}
 		return InteractionResult.sidedSuccess(player.level().isClientSide);
 	}
