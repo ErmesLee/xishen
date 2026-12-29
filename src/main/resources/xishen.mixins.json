@@ -6,10 +6,9 @@
 		"XishenMixin",
 		"ResultSlotMixin",
 		"BlockItemPlaceMixin",
-		"LivingEntityEatMixin",
-		"HangingEntityPlaceMixin",
-		"EnderEyeUseMixin",
-		"TamableAnimalTameMixin"
+		"EnchantmentMenuMixin",
+		"BrewingStandPotionMixin",
+		"SignBookMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1

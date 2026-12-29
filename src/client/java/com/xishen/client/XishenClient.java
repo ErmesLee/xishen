@@ -20,19 +20,20 @@ import net.minecraft.network.chat.Component;
 import org.lwjgl.glfw.GLFW;
 
 /**
- * 仅客户端入口：渲染、按键绑定、背包快捷按钮以及「神道星邀请」弹窗接收。
+ * 仅客户端入口：实体渲染、按键绑定、背包神道按钮，以及「神道星邀请」「围棋残局」界面接收。
  */
 public class XishenClient implements ClientModInitializer {
 	/** 打开神道界面的按键（默认 K） */
 	public static final KeyMapping OPEN_PATHS = KeyBindingHelper.registerKeyBinding(new KeyMapping(
 			"key.xishen.paths", GLFW.GLFW_KEY_K, "category.xishen"));
 
-	/** 若收到邀请时玩家正在使用工作台/箱子等容器，暂存至关闭容器后再安全弹出 */
+	/** 若收到邀请时玩家正在使用容器界面，暂存至关闭后再安全弹出 */
 	private static PathType queuedInvite = null;
 
 	@Override
 	public void onInitializeClient() {
 		EntityRendererRegistry.register(XishenEntities.FLESH_BOAT, FleshBoatRenderer::new);
+		EntityRendererRegistry.register(XishenEntities.WOODEN_PUPPET, PuppetRenderer::new);
 
 		// 接收服务端「神道星邀请」通知
 		ClientPlayNetworking.registerGlobalReceiver(PathNetworking.OpenPathInvite.TYPE, (payload, context) -> {
@@ -52,6 +53,14 @@ public class XishenClient implements ClientModInitializer {
 				}
 			});
 		});
+
+		// 接收服务端「棋盘残局」打开指令
+		ClientPlayNetworking.registerGlobalReceiver(PathNetworking.OpenGoBoard.TYPE, (payload, context) ->
+				context.client().execute(() -> {
+					if (context.client().player != null) {
+						context.client().setScreen(new GoBoardScreen(payload.boardPos(), payload.puzzleId()));
+					}
+				}));
 
 		// 按键打开神道界面 + 延迟弹出容器关闭后的神道星邀请
 		ClientTickEvents.END_CLIENT_TICK.register(client -> {

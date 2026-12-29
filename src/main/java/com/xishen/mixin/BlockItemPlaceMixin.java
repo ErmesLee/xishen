@@ -8,39 +8,25 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionResult;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.context.BlockPlaceContext;
-import net.minecraft.world.level.block.Block;
-import net.minecraft.world.level.block.Blocks;
 
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
-import java.util.Set;
-
 /**
- * 真正放下方块成功时增加巧（以及红石元件的弈）熟练度。
+ * 真正放下方块成功时增加巧神道熟练度。
  */
 @Mixin(BlockItem.class)
 public class BlockItemPlaceMixin {
-	private static final Set<Block> REDSTONE_BLOCKS = Set.of(
-			Blocks.REDSTONE_WIRE, Blocks.REPEATER, Blocks.COMPARATOR, Blocks.PISTON, Blocks.STICKY_PISTON,
-			Blocks.OBSERVER, Blocks.LEVER, Blocks.REDSTONE_TORCH, Blocks.REDSTONE_LAMP, Blocks.REDSTONE_BLOCK,
-			Blocks.DAYLIGHT_DETECTOR, Blocks.TRIPWIRE_HOOK, Blocks.TARGET, Blocks.SCULK_SENSOR,
-			Blocks.CALIBRATED_SCULK_SENSOR, Blocks.DISPENSER, Blocks.DROPPER, Blocks.HOPPER);
-
 	@Inject(method = "place", at = @At("RETURN"))
 	private void xishen$afterPlace(BlockPlaceContext context, CallbackInfoReturnable<InteractionResult> cir) {
 		if (!(context.getPlayer() instanceof ServerPlayer player)) {
 			return;
 		}
 		InteractionResult result = cir.getReturnValue();
-		if (result == null || !result.consumesAction()) {
-			return;
-		}
-		PathProficiency.gain(player, PathType.QIAO, PathValues.QIAO_PER_PLACE);
-		if (REDSTONE_BLOCKS.contains(((BlockItem) (Object) this).getBlock())) {
-			PathProficiency.gain(player, PathType.YIX, PathValues.YIX_PER_REDSTONE);
+		if (result != null && result.consumesAction()) {
+			PathProficiency.gain(player, PathType.QIAO, PathValues.QIAO_PER_PLACE);
 		}
 	}
 }

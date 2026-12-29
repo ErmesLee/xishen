@@ -20,16 +20,11 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 工具物品 —— 和原版一样的两套材质：
- *
+ * 模组物品注册：
  * <ul>
- *   <li>灰石工具（对应原版石制工具，Tiers.STONE）：剑 / 镐 / 斧 / 锹 / 锄</li>
- *   <li>血肉工具（对应原版木制工具，Tiers.WOOD）：剑 / 镐 / 斧 / 锹 / 锄</li>
+ *   <li>灰石工具 / 血肉工具（各全套 5 件）与血肉船</li>
+ *   <li>十四神道专属职业道具（戏面、金疮绷带、清毒药散、刻偶刀、提线木偶、丹青画卷、绘成画卷、铜钱龟甲、狼毫墨笔、引魂香、巫祝铃、细铁撬钩、魅香粉）</li>
  * </ul>
- *
- * 耐久、挖掘速度、攻击力都直接复用原版的 Tier，所以数值和原版石/木工具完全一致；
- * 合成表也照原版形状（材料换成灰石 / 血肉木板，棍子仍是原版木棍）。
- * 修复材料：灰石工具用灰石（已加进 minecraft:stone_tool_materials），血肉工具用血肉木板（在 minecraft:planks 里）。
  */
 public final class XishenItems {
 	private XishenItems() {
@@ -75,11 +70,52 @@ public final class XishenItems {
 
 	public static final Item FLESH_BOAT = reg("flesh_boat", new FleshBoatItem(new Item.Properties().stacksTo(1)));
 
+	// ---------------------------------------------------------------- 神道专属职业道具
+
+	/** 戏神道：戏面（可戴头上，潜行起腔献艺） */
+	public static final Item OPERA_MASK = reg("opera_mask", new OperaMaskItem(new Item.Properties().stacksTo(1)));
+
+	/** 医神道：金疮绷带（受伤时包扎回血/救治他人） */
+	public static final Item MEDICAL_BANDAGE = reg("medical_bandage", new MedicalBandageItem(new Item.Properties().stacksTo(16)));
+
+	/** 医神道：清毒药散（驱散有害状态效果） */
+	public static final Item HERBAL_POULTICE = reg("herbal_poultice", new HerbalPoulticeItem(new Item.Properties().stacksTo(16)));
+
+	/** 偶神道：刻偶刀（削刻原木制木偶） */
+	public static final Item CARVING_KNIFE = reg("carving_knife", new CarvingKnifeItem(new Item.Properties().durability(128)));
+
+	/** 偶神道：提线木偶（放置可操控木偶实体） */
+	public static final Item WOODEN_PUPPET = reg("wooden_puppet", new WoodenPuppetItem(new Item.Properties().stacksTo(16)));
+
+	/** 青神道：丹青画卷（长按采风写生） */
+	public static final Item SKETCH_SCROLL = reg("sketch_scroll", new SketchScrollItem(new Item.Properties().stacksTo(16)));
+
+	/** 青神道：绘成画卷（写生落款成品） */
+	public static final Item FINISHED_PAINTING = reg("finished_painting", new FinishedPaintingItem(new Item.Properties().stacksTo(1)));
+
+	/** 卜神道：铜钱龟甲（摇卦占卜） */
+	public static final Item DIVINATION_SHELL = reg("divination_shell", new DivinationShellItem(new Item.Properties().stacksTo(1)));
+
+	/** 书神道：狼毫墨笔（对着书架/讲台研墨抄录） */
+	public static final Item CALLIGRAPHY_BRUSH = reg("calligraphy_brush", new CalligraphyBrushItem(new Item.Properties().durability(64)));
+
+	/** 巫神道：引魂香（夜晚/灰界焚香祝祷） */
+	public static final Item SPIRIT_INCENSE = reg("spirit_incense", new SpiritIncenseItem(new Item.Properties().stacksTo(16)));
+
+	/** 巫神道：巫祝铃（对着亡灵摇铃超度） */
+	public static final Item SHAMAN_BELL = reg("shaman_bell", new ShamanBellItem(new Item.Properties().durability(64)));
+
+	/** 盗神道：细铁撬钩（潜行探囊取物） */
+	public static final Item LOCKPICK = reg("lockpick", new LockpickItem(new Item.Properties().durability(32)));
+
+	/** 娼神道：魅香粉（迷心清仇恨脱战） */
+	public static final Item ALLURE_INCENSE = reg("allure_incense", new AllureIncenseItem(new Item.Properties().stacksTo(16)));
+
 	public static void register() {
-		// 战斗页：剑；工具页：镐斧锹锄
 		ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.COMBAT).register(entries -> {
 			entries.accept(GRAY_STONE_SWORD);
 			entries.accept(FLESH_SWORD);
+			entries.accept(OPERA_MASK);
 		});
 		ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.TOOLS_AND_UTILITIES).register(entries -> {
 			entries.accept(GRAY_STONE_PICKAXE);
@@ -91,6 +127,19 @@ public final class XishenItems {
 			entries.accept(FLESH_SHOVEL);
 			entries.accept(FLESH_HOE);
 			entries.accept(FLESH_BOAT);
+			entries.accept(OPERA_MASK);
+			entries.accept(MEDICAL_BANDAGE);
+			entries.accept(HERBAL_POULTICE);
+			entries.accept(CARVING_KNIFE);
+			entries.accept(WOODEN_PUPPET);
+			entries.accept(SKETCH_SCROLL);
+			entries.accept(FINISHED_PAINTING);
+			entries.accept(DIVINATION_SHELL);
+			entries.accept(CALLIGRAPHY_BRUSH);
+			entries.accept(SPIRIT_INCENSE);
+			entries.accept(SHAMAN_BELL);
+			entries.accept(LOCKPICK);
+			entries.accept(ALLURE_INCENSE);
 		});
 	}
 

@@ -163,6 +163,13 @@ public final class XishenBlocks {
 	public static final Block FLESH_PRESSURE_PLATE = reg("flesh_pressure_plate",
 			new PressurePlateBlock(BlockSetType.OAK, woodProps().strength(0.5F).noCollission()));
 
+	/** 棋盘（弈神道专属互动方块：右键开启 7×7 围棋残局） */
+	public static final Block GO_BOARD = reg("go_board", new GoBoardBlock(BlockBehaviour.Properties.of()
+			.mapColor(MapColor.WOOD)
+			.strength(1.5F, 3.0F)
+			.sound(SoundType.WOOD)
+			.noOcclusion()));
+
 	// ---------------------------------------------------------------- 属性工具
 
 	private static BlockBehaviour.Properties stoneProps() {
