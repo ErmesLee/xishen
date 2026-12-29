@@ -1,6 +1,7 @@
 package com.xishen.item;
 
 import com.xishen.path.PathAttachments;
+import com.xishen.path.PathDomainManager;
 import com.xishen.path.PathProficiency;
 import com.xishen.path.PathType;
 import com.xishen.path.PathValues;
@@ -45,8 +46,9 @@ public class AllureIncenseItem extends Item {
 			return InteractionResultHolder.fail(stack);
 		}
 		if (!level.isClientSide && player instanceof ServerPlayer sp && level instanceof ServerLevel sl) {
-			boolean awakenedChang = PathAttachments.get(sp).isChosen(PathType.CHANG);
-			double range = awakenedChang ? 7.0 : 4.5;
+			int changLv = PathAttachments.get(sp).level(PathType.CHANG);
+			boolean awakenedChang = changLv >= 1;
+			double range = awakenedChang ? (7.0 + changLv * 0.8) : 4.5;
 
 			List<Mob> targets = sl.getEntitiesOfClass(Mob.class, player.getBoundingBox().inflate(range),
 					m -> m.isAlive() && m instanceof Enemy
@@ -63,8 +65,8 @@ public class AllureIncenseItem extends Item {
 					if (mob.getTarget() == player) {
 						mob.setTarget(null);
 					}
-					mob.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 100, 1));
-					mob.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 100, 0));
+					mob.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 100 + changLv * 15, Math.min(3, 1 + changLv / 3)));
+					mob.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 100 + changLv * 15, Math.min(2, changLv / 3)));
 					sl.sendParticles(ParticleTypes.CHERRY_LEAVES, mob.getX(), mob.getY() + 1.2, mob.getZ(),
 							10, 0.4, 0.4, 0.4, 0.04);
 				} else {
@@ -75,6 +77,11 @@ public class AllureIncenseItem extends Item {
 				}
 			}
 
+			// 3 阶起【摄魂魅香】：令范围内非 Boss 敌怪自相残杀
+			if (changLv >= 3) {
+				PathDomainManager.provokeInfighting(new java.util.ArrayList<>(targets));
+			}
+
 			sl.sendParticles(awakenedChang ? ParticleTypes.HEART : ParticleTypes.CLOUD,
 					player.getX(), player.getY() + 1.3, player.getZ(),
 					10, 0.9, 0.4, 0.9, 0.02);
@@ -83,7 +90,7 @@ public class AllureIncenseItem extends Item {
 					SoundSource.PLAYERS, 0.85F, 1.35F);
 
 			stack.consume(1, player);
-			player.getCooldowns().addCooldown(this, 200); // 10 秒冷却
+			player.getCooldowns().addCooldown(this, Math.max(80, 200 - changLv * 14));
 			PathProficiency.gain(sp, PathType.CHANG, PathValues.CHANG_PER_ALLURE);
 			sp.displayClientMessage(Component.translatable(
 					awakenedChang ? "message.xishen.allure.cast" : "message.xishen.allure.cast_mortal",

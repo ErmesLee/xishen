@@ -14,9 +14,12 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResultHolder;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Equipable;
 import net.minecraft.world.item.Item;
@@ -73,12 +76,26 @@ public class OperaMaskItem extends Item implements Equipable {
 						mob.getLookControl().setLookAt(player, 30.0F, 30.0F);
 					}
 				}
-				boolean awakenedXi = PathAttachments.get(serverPlayer).isChosen(PathType.XI);
+				int xiLv = PathAttachments.get(serverPlayer).level(PathType.XI);
+				boolean awakenedXi = xiLv >= 1;
 				sl.sendParticles(ParticleTypes.NOTE, player.getX(), player.getY() + 2.1, player.getZ(),
 						6 + watchers * 2, 0.7, 0.4, 0.7, 0.5);
 				if (awakenedXi) {
 					sl.sendParticles(ParticleTypes.FIREWORK, player.getX(), player.getY() + 1.5, player.getZ(),
-							8, 0.5, 0.5, 0.5, 0.08);
+							8 + xiLv * 2, 0.5, 0.5, 0.5, 0.08);
+					// 3 阶起：登台喝彩转化为自身战意爆发；6 阶起震慑敌对观众使其失神虚弱
+					if (xiLv >= 3) {
+						serverPlayer.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 140 + xiLv * 15, xiLv >= 7 ? 2 : 1));
+						serverPlayer.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 140 + xiLv * 15, 1));
+					}
+					if (xiLv >= 6) {
+						for (LivingEntity watcher : audience) {
+							if (watcher instanceof Enemy) {
+								watcher.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 100, 3));
+								watcher.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 100, 2));
+							}
+						}
+					}
 				}
 				level.playSound(null, player.getX(), player.getY(), player.getZ(),
 						SoundEvents.NOTE_BLOCK_CHIME.value(), SoundSource.PLAYERS, 1.0F, 1.15F);

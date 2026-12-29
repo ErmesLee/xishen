@@ -1,5 +1,7 @@
 package com.xishen.item;
 
+import com.xishen.path.PathAttachments;
+import com.xishen.path.PathCombatHandler;
 import com.xishen.path.PathProficiency;
 import com.xishen.path.PathType;
 import com.xishen.path.PathValues;
@@ -14,9 +16,13 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.InteractionResult;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.context.UseOnContext;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.Blocks;
@@ -38,6 +44,35 @@ public class CalligraphyBrushItem extends Item {
 
 	public CalligraphyBrushItem(Properties properties) {
 		super(properties);
+	}
+
+	@Override
+	public InteractionResult interactLivingEntity(ItemStack stack, Player player, LivingEntity target, InteractionHand hand) {
+		if (!target.isAlive() || player.getCooldowns().isOnCooldown(this)) {
+			return InteractionResult.PASS;
+		}
+		int shuLv = PathAttachments.get(player).level(PathType.SHU);
+		if (shuLv < 1) {
+			return InteractionResult.PASS; // 凡人不可用墨笔封镇敌怪
+		}
+		if (!player.level().isClientSide && player instanceof ServerPlayer sp
+				&& player.level() instanceof ServerLevel sl) {
+			// 书神道 1 阶起【封字 · 定】：落笔定身敌怪并造成文气真伤
+			target.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60 + shuLv * 15, 6));
+			target.addEffect(new MobEffectInstance(MobEffects.GLOWING, 80 + shuLv * 15, 0));
+			target.setDeltaMovement(0, Math.min(0, target.getDeltaMovement().y), 0);
+			PathCombatHandler.dealExtraPathDamage(sp, target, 4.0F + shuLv * 3.0F, true);
+			sl.sendParticles(ParticleTypes.ENCHANT, target.getX(), target.getY() + 1.2, target.getZ(),
+					16 + shuLv * 2, 0.4, 0.6, 0.4, 0.15);
+			sl.playSound(null, target.getX(), target.getY(), target.getZ(),
+					SoundEvents.ENCHANTMENT_TABLE_USE, SoundSource.PLAYERS, 0.9F, 1.2F);
+			EquipmentSlot slot = hand == InteractionHand.MAIN_HAND ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND;
+			stack.hurtAndBreak(1, player, slot);
+			player.getCooldowns().addCooldown(this, Math.max(40, 90 - shuLv * 5));
+			sp.displayClientMessage(Component.translatable("message.xishen.book.sealed", target.getDisplayName())
+					.withStyle(ChatFormatting.GOLD), true);
+		}
+		return InteractionResult.sidedSuccess(player.level().isClientSide);
 	}
 
 	@Override

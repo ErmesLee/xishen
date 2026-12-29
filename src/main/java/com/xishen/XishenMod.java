@@ -4,6 +4,8 @@ import com.xishen.block.XishenBlocks;
 import com.xishen.entity.XishenEntities;
 import com.xishen.item.XishenItems;
 import com.xishen.path.PathAttachments;
+import com.xishen.path.PathCombatHandler;
+import com.xishen.path.PathDomainManager;
 import com.xishen.path.PathNetworking;
 import com.xishen.path.PathProficiency;
 import com.xishen.effect.GrayErosionEdgeEffect;
@@ -63,6 +65,8 @@ public class XishenMod implements ModInitializer {
 		PathAttachments.register();
 		PathNetworking.register();
 		PathProficiency.register();
+		PathCombatHandler.register();
+		PathDomainManager.register();
 
 		// 注册 /xishen 指令（regions 列表、tp 传送到区域正中心）
 		GrayRealmCommands.register();

@@ -1,5 +1,6 @@
 package com.xishen.item;
 
+import com.xishen.path.PathAttachments;
 import com.xishen.path.PathProficiency;
 import com.xishen.path.PathType;
 import com.xishen.path.PathValues;
@@ -39,11 +40,12 @@ public class MedicalBandageItem extends Item {
 			return InteractionResultHolder.pass(stack);
 		}
 		if (!level.isClientSide && player instanceof ServerPlayer sp && level instanceof ServerLevel sl) {
-			player.heal(4.0F);
+			int yiLv = PathAttachments.get(sp).level(PathType.YI);
+			player.heal(4.0F + yiLv * 2.5F);
 			stack.consume(1, player);
-			player.getCooldowns().addCooldown(this, 40);
+			player.getCooldowns().addCooldown(this, Math.max(15, 40 - yiLv * 3));
 			sl.sendParticles(ParticleTypes.HEART, player.getX(), player.getY() + 1.2, player.getZ(),
-					5, 0.35, 0.35, 0.35, 0.02);
+					5 + yiLv, 0.35, 0.35, 0.35, 0.02);
 			level.playSound(null, player.getX(), player.getY(), player.getZ(),
 					SoundEvents.WOOL_PLACE, SoundSource.PLAYERS, 0.8F, 1.2F);
 			PathProficiency.gain(sp, PathType.YI, PathValues.YI_PER_HEAL_SELF);
@@ -60,11 +62,15 @@ public class MedicalBandageItem extends Item {
 		}
 		if (!player.level().isClientSide && player instanceof ServerPlayer sp
 				&& player.level() instanceof ServerLevel sl) {
-			target.heal(6.0F);
+			int yiLv = PathAttachments.get(sp).level(PathType.YI);
+			target.heal(6.0F + yiLv * 3.0F);
+			if (yiLv >= 6) {
+				player.heal(4.0F + yiLv); // 6 阶医道救人亦同步自愈
+			}
 			stack.consume(1, player);
-			player.getCooldowns().addCooldown(this, 30);
+			player.getCooldowns().addCooldown(this, Math.max(12, 30 - yiLv * 2));
 			sl.sendParticles(ParticleTypes.HEART, target.getX(), target.getY() + target.getBbHeight() * 0.7, target.getZ(),
-					7, 0.4, 0.4, 0.4, 0.02);
+					7 + yiLv, 0.4, 0.4, 0.4, 0.02);
 			player.level().playSound(null, target.getX(), target.getY(), target.getZ(),
 					SoundEvents.WOOL_PLACE, SoundSource.PLAYERS, 0.8F, 1.3F);
 			PathProficiency.gain(sp, PathType.YI, PathValues.YI_PER_HEAL_OTHER);

@@ -24,10 +24,14 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.entity.PathfinderMob;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.ai.goal.FloatGoal;
 import net.minecraft.world.entity.ai.goal.LookAtPlayerGoal;
+import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
+import net.minecraft.world.entity.monster.Enemy;
+import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
@@ -71,6 +75,7 @@ public class PuppetEntity extends PathfinderMob {
 	public static AttributeSupplier.Builder createAttributes() {
 		return Mob.createMobAttributes()
 				.add(Attributes.MAX_HEALTH, 20.0)
+				.add(Attributes.ATTACK_DAMAGE, 5.0)
 				.add(Attributes.MOVEMENT_SPEED, 0.28)
 				.add(Attributes.KNOCKBACK_RESISTANCE, 0.6);
 	}
@@ -84,6 +89,7 @@ public class PuppetEntity extends PathfinderMob {
 	@Override
 	protected void registerGoals() {
 		this.goalSelector.addGoal(0, new FloatGoal(this));
+		this.goalSelector.addGoal(1, new MeleeAttackGoal(this, 1.35, true));
 		this.goalSelector.addGoal(2, new LookAtPlayerGoal(this, Player.class, 6.0F));
 	}
 
@@ -97,6 +103,10 @@ public class PuppetEntity extends PathfinderMob {
 		return this.ownerUuid == null || this.ownerUuid.equals(player.getUUID());
 	}
 
+	public boolean isOwnedBy(UUID uuid) {
+		return uuid != null && uuid.equals(this.ownerUuid);
+	}
+
 	public int getMode() {
 		return this.entityData.get(DATA_MODE);
 	}
@@ -105,12 +115,35 @@ public class PuppetEntity extends PathfinderMob {
 		this.entityData.set(DATA_MODE, mode % 3);
 	}
 
-	private boolean isOwnerAwakenedOu() {
+	private int ownerOuLevel() {
 		if (this.ownerUuid == null) {
-			return false;
+			return 0;
 		}
 		Player owner = this.level().getPlayerByUUID(this.ownerUuid);
-		return owner != null && PathAttachments.get(owner).isChosen(PathType.OU);
+		if (owner == null) {
+			return 0;
+		}
+		return PathAttachments.get(owner).level(PathType.OU);
+	}
+
+	private boolean isOwnerAwakenedOu() {
+		return ownerOuLevel() >= 1;
+	}
+
+	private void syncCombatScale(int ouLv) {
+		double targetHp = 20.0 + ouLv * 10.0;
+		double targetDmg = 5.0 + ouLv * 3.5;
+		AttributeInstance hpAttr = this.getAttribute(Attributes.MAX_HEALTH);
+		if (hpAttr != null && Math.abs(hpAttr.getBaseValue() - targetHp) > 0.5) {
+			hpAttr.setBaseValue(targetHp);
+			if (this.getHealth() < targetHp) {
+				this.setHealth((float) Math.min(targetHp, this.getHealth() + 10.0));
+			}
+		}
+		AttributeInstance dmgAttr = this.getAttribute(Attributes.ATTACK_DAMAGE);
+		if (dmgAttr != null && Math.abs(dmgAttr.getBaseValue() - targetDmg) > 0.2) {
+			dmgAttr.setBaseValue(targetDmg);
+		}
 	}
 
 	@Override
@@ -119,15 +152,50 @@ public class PuppetEntity extends PathfinderMob {
 		if (this.level().isClientSide) {
 			return;
 		}
-		int mode = getMode();
-		if (mode == MODE_STAND) {
+		int ouLv = ownerOuLevel();
+		if (ouLv < 1) {
+			if (getMode() != MODE_STAND) {
+				setMode(MODE_STAND);
+			}
+			this.setTarget(null);
 			this.getNavigation().stop();
 			return;
 		}
-		// 仅当主人已觉醒「偶神道」时，木偶才能依靠灵丝自主行走跟随或巡演
-		if (!isOwnerAwakenedOu()) {
-			setMode(MODE_STAND);
+
+		if (this.tickCount % 40 == 0) {
+			syncCombatScale(ouLv);
+		}
+
+		// 3 阶起【灵丝护主】：自主跟随/巡演状态下主动迎击主人周遭敌怪
+		if (ouLv >= 3 && getMode() != MODE_STAND && this.tickCount % 15 == 0) {
+			LivingEntity curTarget = this.getTarget();
+			if (curTarget == null || !curTarget.isAlive() || curTarget.distanceToSqr(this) > 400.0) {
+				Player owner = this.ownerUuid == null ? null : this.level().getPlayerByUUID(this.ownerUuid);
+				if (owner != null && owner.isAlive() && owner.level() == this.level()) {
+					var foes = this.level().getEntitiesOfClass(LivingEntity.class,
+							owner.getBoundingBox().inflate(12.0),
+							e -> e != this && e != owner && e.isAlive()
+									&& !(e instanceof PuppetEntity p && p.isOwnedBy(this.ownerUuid))
+									&& (e instanceof Enemy || (e instanceof Mob m && m.getTarget() == owner)));
+					if (!foes.isEmpty()) {
+						this.setTarget(foes.get(0));
+					} else {
+						this.setTarget(null);
+					}
+				}
+			}
+		} else if (ouLv < 3) {
+			this.setTarget(null);
+		}
+
+		int mode = getMode();
+		if (mode == MODE_STAND) {
+			this.setTarget(null);
 			this.getNavigation().stop();
+			return;
+		}
+		// 若当前正在追击敌怪，把导航权交给 MeleeAttackGoal
+		if (this.getTarget() != null && this.getTarget().isAlive()) {
 			return;
 		}
 		if (mode == MODE_FOLLOW && this.ownerUuid != null && this.tickCount % 10 == 0) {
@@ -135,7 +203,7 @@ public class PuppetEntity extends PathfinderMob {
 			if (owner != null && owner.isAlive() && owner.level() == this.level()) {
 				double distSq = this.distanceToSqr(owner);
 				if (distSq > 9.0 && distSq < 625.0) {
-					this.getNavigation().moveTo(owner, 1.15);
+					this.getNavigation().moveTo(owner, 1.2);
 				} else if (distSq <= 4.0) {
 					this.getNavigation().stop();
 				}
@@ -144,7 +212,7 @@ public class PuppetEntity extends PathfinderMob {
 			double angle = (this.tickCount / 30.0) * 0.9;
 			double tx = this.homeX + Math.cos(angle) * 4.5;
 			double tz = this.homeZ + Math.sin(angle) * 4.5;
-			this.getNavigation().moveTo(tx, this.getY(), tz, 0.9);
+			this.getNavigation().moveTo(tx, this.getY(), tz, 0.95);
 		}
 	}
 

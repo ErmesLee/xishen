@@ -44,18 +44,23 @@ public class ShamanBellItem extends Item {
 		}
 		if (!player.level().isClientSide && player instanceof ServerPlayer sp
 				&& player.level() instanceof ServerLevel sl) {
-			boolean awakenedWu = PathAttachments.get(sp).isChosen(PathType.WU);
+			int wuLv = PathAttachments.get(sp).level(PathType.WU);
+			boolean awakenedWu = wuLv >= 1;
 
 			sl.playSound(null, target.getX(), target.getY(), target.getZ(),
 					SoundEvents.BELL_BLOCK, SoundSource.PLAYERS, 0.9F, awakenedWu ? 1.35F : 1.1F);
 
 			if (awakenedWu) {
-				// 已觉醒巫神道：真正触发镇魂法力
+				// 已觉醒巫神道：随阶飙升镇魂法力（3 阶起附带魂火点燃与高额法伤）
 				Vec3 push = target.position().subtract(player.position()).normalize();
-				target.push(push.x * 0.7, 0.25, push.z * 0.7);
-				target.hurt(sl.damageSources().magic(), 2.0F);
-				sl.sendParticles(ParticleTypes.SOUL, target.getX(), target.getY() + 1.0, target.getZ(),
-						12, 0.35, 0.5, 0.35, 0.06);
+				target.push(push.x * (0.7 + wuLv * 0.12), 0.25 + wuLv * 0.04, push.z * (0.7 + wuLv * 0.12));
+				target.hurt(sl.damageSources().indirectMagic(sp, sp), 3.0F + wuLv * 4.0F);
+				if (wuLv >= 3) {
+					target.igniteForSeconds(4 + wuLv);
+				}
+				sl.sendParticles(wuLv >= 3 ? ParticleTypes.SOUL_FIRE_FLAME : ParticleTypes.SOUL,
+						target.getX(), target.getY() + 1.0, target.getZ(),
+						12 + wuLv * 3, 0.35, 0.5, 0.35, 0.06);
 				sp.displayClientMessage(Component.translatable("message.xishen.shaman.exorcised",
 						target.getDisplayName(), PathValues.WU_PER_EXORCISE).withStyle(ChatFormatting.DARK_AQUA), true);
 			} else {
@@ -68,7 +73,7 @@ public class ShamanBellItem extends Item {
 
 			EquipmentSlot slot = hand == InteractionHand.MAIN_HAND ? EquipmentSlot.MAINHAND : EquipmentSlot.OFFHAND;
 			stack.hurtAndBreak(1, player, slot);
-			player.getCooldowns().addCooldown(this, 160); // 8 秒冷却
+			player.getCooldowns().addCooldown(this, Math.max(60, 160 - wuLv * 12));
 			PathProficiency.gain(sp, PathType.WU, PathValues.WU_PER_EXORCISE);
 		}
 		return InteractionResult.sidedSuccess(player.level().isClientSide);

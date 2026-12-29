@@ -90,10 +90,11 @@ public final class PathProficiency {
 				&& oldProf < PathType.ACTIVATION_PROFICIENCY
 				&& newProf >= PathType.ACTIVATION_PROFICIENCY;
 		if (crossedInvite) {
-			updated = updated.withPendingInvite(type);
+			PathRoute rolled = PathRoute.rollFor(type, player.getRandom(), before.lastDeclinedRoute());
+			updated = updated.withPendingInvite(type, rolled);
 			PathAttachments.set(player, updated);
-			PathFeedback.onInviteReceived(player, type);
-			PathNetworking.sendOpenInvite(player, type);
+			PathFeedback.onInviteReceived(player, type, rolled);
+			PathNetworking.sendOpenInvite(player, type, rolled);
 		} else {
 			PathAttachments.set(player, updated);
 		}
@@ -247,11 +248,15 @@ public final class PathProficiency {
 			}
 		});
 
-		// ⑤ 登录 / 重生重算被动，断线清理缓存
-		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) ->
-				PathEffects.applyPassive(handler.getPlayer()));
-		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) ->
-				PathEffects.applyPassive(newPlayer));
+		// ⑤ 登录 / 重生重算被动并同步技能冷却，断线清理缓存
+		ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
+			PathEffects.applyPassive(handler.getPlayer());
+			PathSkillSystem.syncCooldowns(handler.getPlayer());
+		});
+		ServerPlayerEvents.AFTER_RESPAWN.register((oldPlayer, newPlayer, alive) -> {
+			PathEffects.applyPassive(newPlayer);
+			PathSkillSystem.syncCooldowns(newPlayer);
+		});
 		ServerPlayConnectionEvents.DISCONNECT.register((handler, server) -> forget(handler.getPlayer().getUUID()));
 	}
 
@@ -263,5 +268,8 @@ public final class PathProficiency {
 		PICKPOCKETED_ENTITIES.remove(uuid);
 		ACTIVE_OMENS.remove(uuid);
 		PathNetworking.forget(uuid);
+		PathCombatHandler.forget(uuid);
+		PathDomainManager.forget(uuid);
+		PathSkillSystem.forget(uuid);
 	}
 }

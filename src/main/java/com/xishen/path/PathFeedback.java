@@ -7,31 +7,45 @@ import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 
 /**
- * 神道成长与神道星邀请反馈：邀请降临、正式觉醒、拒绝回落、主修升阶的提示、音效与效果钩子。
+ * 神道成长与神道星邀请反馈：邀请降临（含随机抽取的细分路径）、正式觉醒、拒绝回落重刷、主修升阶的提示、音效与效果钩子。
  */
 public final class PathFeedback {
 	private PathFeedback() {
 	}
 
-	/** 职业熟练度首次满 100，收到神道星邀请 */
-	public static void onInviteReceived(ServerPlayer player, PathType type) {
+	/** 职业熟练度首次满 100，收到神道星邀请（附随机抽中的路径） */
+	public static void onInviteReceived(ServerPlayer player, PathType type, PathRoute rolledRoute) {
 		Component pathName = Component.translatable(type.translationKey());
-		player.sendSystemMessage(Component.translatable("message.xishen.path.invite", pathName)
-				.withStyle(ChatFormatting.AQUA));
-		player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.8F, 1.35F);
+		PathRoute route = rolledRoute != null ? rolledRoute : PathRoute.defaultFor(type);
+		if (route.isRare()) {
+			player.sendSystemMessage(Component.translatable("message.xishen.path.invite_rare",
+					pathName, route.zhName()).withStyle(ChatFormatting.GOLD, ChatFormatting.BOLD));
+			player.playNotifySound(SoundEvents.UI_TOAST_CHALLENGE_COMPLETE, SoundSource.PLAYERS, 0.85F, 1.2F);
+		} else {
+			player.sendSystemMessage(Component.translatable("message.xishen.path.invite_route",
+					pathName, route.zhName()).withStyle(ChatFormatting.AQUA));
+			player.playNotifySound(SoundEvents.AMETHYST_BLOCK_CHIME, SoundSource.PLAYERS, 0.8F, 1.35F);
+		}
 	}
 
-	/** 玩家接受邀请，正式觉醒唯一主修神道 */
+	public static void onInviteReceived(ServerPlayer player, PathType type) {
+		onInviteReceived(player, type, PathRoute.defaultFor(type));
+	}
+
+	/** 玩家接受邀请，正式觉醒唯一主修神道与路径 */
 	public static void onAwakened(ServerPlayer player, PathType type, int newLevel) {
 		int targetLevel = Math.max(1, newLevel);
+		PathEffects.applyPassive(player);
 		for (int level = 1; level <= targetLevel; level++) {
 			PathEffects.onTierUp(player, type, level);
 		}
-		PathEffects.applyPassive(player);
+		PathSkillSystem.syncCooldowns(player);
 
 		Component pathName = Component.translatable(type.translationKey());
-		player.sendSystemMessage(Component.translatable("message.xishen.path.activated", pathName)
-				.withStyle(ChatFormatting.GOLD));
+		PathRoute route = PathAttachments.get(player).chosenRoute();
+		String routeName = route != null ? route.zhName() : PathRoute.defaultFor(type).zhName();
+		player.sendSystemMessage(Component.translatable("message.xishen.path.activated_route",
+				pathName, routeName).withStyle(ChatFormatting.GOLD));
 		player.playNotifySound(SoundEvents.PLAYER_LEVELUP, SoundSource.PLAYERS, 0.8F, 1.25F);
 		if (targetLevel > 1) {
 			player.sendSystemMessage(Component.translatable("message.xishen.path.tier_up", pathName, targetLevel)
@@ -59,10 +73,11 @@ public final class PathFeedback {
 			return;
 		}
 
+		PathEffects.applyPassive(player);
 		for (int level = oldLevel + 1; level <= newLevel; level++) {
 			PathEffects.onTierUp(player, type, level);
 		}
-		PathEffects.applyPassive(player);
+		PathSkillSystem.syncCooldowns(player);
 
 		Component pathName = Component.translatable(type.translationKey());
 		player.sendSystemMessage(Component.translatable("message.xishen.path.tier_up", pathName, newLevel)

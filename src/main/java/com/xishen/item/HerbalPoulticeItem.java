@@ -64,15 +64,29 @@ public class HerbalPoulticeItem extends Item {
 	}
 
 	private boolean cure(ServerPlayer doctor, LivingEntity patient, ItemStack stack) {
-		boolean awakenedYi = PathAttachments.get(doctor).isChosen(PathType.YI);
+		int yiLv = PathAttachments.get(doctor).level(PathType.YI);
+		boolean awakenedYi = yiLv >= 1;
 		Holder<MobEffect> targetEffect = findCurableHarmful(patient, awakenedYi);
 		if (targetEffect == null) {
 			return false;
 		}
-		patient.removeEffect(targetEffect);
-		patient.heal(2.0F);
+		if (yiLv >= 3) {
+			// 3 阶起【妙手回春】：一次净化全部可驱散负面状态并附加伤害吸收护盾
+			for (MobEffectInstance inst : new java.util.ArrayList<>(patient.getActiveEffects())) {
+				Holder<MobEffect> h = inst.getEffect();
+				MobEffect ef = h.value();
+				if (ef.getCategory() == MobEffectCategory.HARMFUL && ef != XishenMod.GRAY_EROSION_EDGE) {
+					patient.removeEffect(h);
+				}
+			}
+			float shield = 4.0F + yiLv * 1.5F;
+			patient.setAbsorptionAmount(Math.max(patient.getAbsorptionAmount(), shield));
+		} else {
+			patient.removeEffect(targetEffect);
+		}
+		patient.heal(2.0F + yiLv * 1.5F);
 		stack.consume(1, doctor);
-		doctor.getCooldowns().addCooldown(this, 40);
+		doctor.getCooldowns().addCooldown(this, Math.max(15, 40 - yiLv * 3));
 		if (patient.level() instanceof ServerLevel sl) {
 			sl.sendParticles(ParticleTypes.HAPPY_VILLAGER,
 					patient.getX(), patient.getY() + 1.1, patient.getZ(),
