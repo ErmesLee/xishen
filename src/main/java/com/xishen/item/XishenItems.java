@@ -1,6 +1,7 @@
 package com.xishen.item;
 
 import com.xishen.XishenMod;
+import com.xishen.entity.XishenEntities;
 
 import net.fabricmc.fabric.api.itemgroup.v1.ItemGroupEvents;
 
@@ -13,6 +14,7 @@ import net.minecraft.world.item.HoeItem;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.PickaxeItem;
 import net.minecraft.world.item.ShovelItem;
+import net.minecraft.world.item.SpawnEggItem;
 import net.minecraft.world.item.SwordItem;
 import net.minecraft.world.item.Tiers;
 
@@ -111,7 +113,35 @@ public final class XishenItems {
 	/** 娼神道：魅香粉（迷心清仇恨脱战） */
 	public static final Item ALLURE_INCENSE = reg("allure_incense", new AllureIncenseItem(new Item.Properties().stacksTo(16)));
 
+	// ---------------------------------------------------------------- 灰界原生生物刷怪蛋
+
+	public static final Item ABYSS_SHADOW_BUG_SPAWN_EGG = reg("abyss_shadow_bug_spawn_egg",
+			new SpawnEggItem(XishenEntities.ABYSS_SHADOW_BUG, 0x121216, 0xD81E2E, new Item.Properties()));
+
+	public static final Item CURSED_ABYSSAL_FISH_SPAWN_EGG = reg("cursed_abyssal_fish_spawn_egg",
+			new SpawnEggItem(XishenEntities.CURSED_ABYSSAL_FISH, 0x161E24, 0x62E6FF, new Item.Properties()));
+
+	public static final Item SIGH_BONE_HOUND_SPAWN_EGG = reg("sigh_bone_hound_spawn_egg",
+			new SpawnEggItem(XishenEntities.SIGH_BONE_HOUND, 0xCFCBC2, 0x4C4A46, new Item.Properties()));
+
+	public static final Item ROT_FLESH_STALK_SPAWN_EGG = reg("rot_flesh_stalk_spawn_egg",
+			new SpawnEggItem(XishenEntities.ROT_FLESH_STALK, 0x5C1922, 0xB8323E, new Item.Properties()));
+
+	public static final Item VAIN_HOLLOW_SKIN_SPAWN_EGG = reg("vain_hollow_skin_spawn_egg",
+			new SpawnEggItem(XishenEntities.VAIN_HOLLOW_SKIN, 0x9C978D, 0x18171A, new Item.Properties()));
+
+	public static final Item GRAY_MIST_WRAITH_SPAWN_EGG = reg("gray_mist_wraith_spawn_egg",
+			new SpawnEggItem(XishenEntities.GRAY_MIST_WRAITH, 0x3A3D42, 0xC8D2DC, new Item.Properties()));
+
 	public static void register() {
+		ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.SPAWN_EGGS).register(entries -> {
+			entries.accept(ABYSS_SHADOW_BUG_SPAWN_EGG);
+			entries.accept(CURSED_ABYSSAL_FISH_SPAWN_EGG);
+			entries.accept(SIGH_BONE_HOUND_SPAWN_EGG);
+			entries.accept(ROT_FLESH_STALK_SPAWN_EGG);
+			entries.accept(VAIN_HOLLOW_SKIN_SPAWN_EGG);
+			entries.accept(GRAY_MIST_WRAITH_SPAWN_EGG);
+		});
 		ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.COMBAT).register(entries -> {
 			entries.accept(GRAY_STONE_SWORD);
 			entries.accept(FLESH_SWORD);

@@ -202,5 +202,17 @@
   "message.xishen.combat.dodged": "[%s] triggered! Evaded the attack",
   "message.xishen.combat.death_defy": "★ [%s] triggered! Defied a lethal blow!",
   "message.xishen.book.sealed": "Inscribed [Seal: Halt] upon %s!",
-  "message.xishen.painting.blessed": "Unfurling %s grants Azure Ink Blessing!"
+  "message.xishen.painting.blessed": "Unfurling %s grants Azure Ink Blessing!",
+  "entity.xishen.abyss_shadow_bug": "Abyss Shadow Bug",
+  "entity.xishen.cursed_abyssal_fish": "Cursed Abyssal Fish",
+  "entity.xishen.sigh_bone_hound": "Sigh Bone Hound",
+  "entity.xishen.rot_flesh_stalk": "Rot Flesh Stalk",
+  "entity.xishen.vain_hollow_skin": "Vain Hollow Skin",
+  "entity.xishen.gray_mist_wraith": "Gray Mist Wraith",
+  "item.xishen.abyss_shadow_bug_spawn_egg": "Abyss Shadow Bug Spawn Egg",
+  "item.xishen.cursed_abyssal_fish_spawn_egg": "Cursed Abyssal Fish Spawn Egg",
+  "item.xishen.sigh_bone_hound_spawn_egg": "Sigh Bone Hound Spawn Egg",
+  "item.xishen.rot_flesh_stalk_spawn_egg": "Rot Flesh Stalk Spawn Egg",
+  "item.xishen.vain_hollow_skin_spawn_egg": "Vain Hollow Skin Spawn Egg",
+  "item.xishen.gray_mist_wraith_spawn_egg": "Gray Mist Wraith Spawn Egg"
 }

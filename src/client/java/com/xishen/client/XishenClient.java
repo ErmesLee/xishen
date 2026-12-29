@@ -1,5 +1,6 @@
 package com.xishen.client;
 
+import com.xishen.client.mob.GrayRealmMobRenderers;
 import com.xishen.entity.XishenEntities;
 import com.xishen.path.PathNetworking;
 import com.xishen.path.PathRoute;
@@ -52,6 +53,7 @@ public class XishenClient implements ClientModInitializer {
 	public void onInitializeClient() {
 		EntityRendererRegistry.register(XishenEntities.FLESH_BOAT, FleshBoatRenderer::new);
 		EntityRendererRegistry.register(XishenEntities.WOODEN_PUPPET, PuppetRenderer::new);
+		GrayRealmMobRenderers.register();
 		HudRenderCallback.EVENT.register(PathHudOverlay::render);
 
 		// 接收服务端「神道星邀请」通知（含随机抽中的原著细分路径）

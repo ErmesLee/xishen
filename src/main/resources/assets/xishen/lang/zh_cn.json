@@ -202,5 +202,17 @@
   "message.xishen.combat.dodged": "【%s】触发！身形瞬闪避开了此次攻击",
   "message.xishen.combat.death_defy": "★ 绝境触发【%s】！强行逆转致命一击！",
   "message.xishen.book.sealed": "落笔【封字 · 定】！石化禁锢了 %s",
-  "message.xishen.painting.blessed": "展卷入画：%s 赐下丹青灵气！"
+  "message.xishen.painting.blessed": "展卷入画：%s 赐下丹青灵气！",
+  "entity.xishen.abyss_shadow_bug": "鬼嘲影虫",
+  "entity.xishen.cursed_abyssal_fish": "禁忌咒鱼",
+  "entity.xishen.sigh_bone_hound": "叹息骨狼",
+  "entity.xishen.rot_flesh_stalk": "苦肉根株",
+  "entity.xishen.vain_hollow_skin": "虚妄空皮",
+  "entity.xishen.gray_mist_wraith": "灰雾游荡诡影",
+  "item.xishen.abyss_shadow_bug_spawn_egg": "鬼嘲影虫刷怪蛋",
+  "item.xishen.cursed_abyssal_fish_spawn_egg": "禁忌咒鱼刷怪蛋",
+  "item.xishen.sigh_bone_hound_spawn_egg": "叹息骨狼刷怪蛋",
+  "item.xishen.rot_flesh_stalk_spawn_egg": "苦肉根株刷怪蛋",
+  "item.xishen.vain_hollow_skin_spawn_egg": "虚妄空皮刷怪蛋",
+  "item.xishen.gray_mist_wraith_spawn_egg": "灰雾游荡诡影刷怪蛋"
 }

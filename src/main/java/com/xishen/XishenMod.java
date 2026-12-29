@@ -60,8 +60,8 @@ public class XishenMod implements ModInitializer {
 
 		// 注册灰界专属方块（灰土 / 灰草方块）
 		XishenBlocks.register();
-		XishenItems.register();
 		XishenEntities.register();
+		XishenItems.register();
 		PathAttachments.register();
 		PathNetworking.register();
 		PathProficiency.register();
