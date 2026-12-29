@@ -15,18 +15,12 @@ import net.minecraft.util.FormattedCharSequence;
 import java.util.List;
 
 /**
- * 「神道星邀请」选择界面。
- *
- * <p>当未觉醒玩家任意职业熟练度达到 100 时弹出：
- * <ul>
- *   <li><b>接受邀请</b>：永久绑定为唯一主修神道并进入第 1 阶</li>
- *   <li><b>拒绝邀请</b>：直接扣除 {@link PathValues#DECLINE_INVITE_PENALTY}(50) 点熟练度，之后需重新积累</li>
- *   <li>按 ESC 仅关闭界面，不视为拒绝，之后可从神道面板点击「响应」重新打开</li>
- * </ul>
+ * 「神道星邀请」原版 Minecraft 像素风选择窗口：
+ * 采用经典倒角灰板窗口 + 凹陷夜空星辉画幅 + 金框神道像素图标 + 原版石质按钮。
  */
 public class PathInviteScreen extends Screen {
-	private static final int CARD_W = 276;
-	private static final int CARD_H = 184;
+	private static final int CARD_W = 266;
+	private static final int CARD_H = 204;
 
 	private final PathType pathType;
 
@@ -39,22 +33,22 @@ public class PathInviteScreen extends Screen {
 	protected void init() {
 		int left = (this.width - CARD_W) / 2;
 		int top = (this.height - CARD_H) / 2;
-		int btnY = top + CARD_H - 30;
-		int btnW = 114;
+		int btnY = top + CARD_H - 29;
+		int btnW = 108;
 
 		this.addRenderableWidget(Button.builder(
 				Component.translatable("gui.xishen.invite.accept"),
 				button -> {
 					ClientPlayNetworking.send(new PathNetworking.InviteDecision(this.pathType.id(), true));
 					this.onClose();
-				}).bounds(left + 18, btnY, btnW, 20).build());
+				}).bounds(left + 16, btnY, btnW, 20).build());
 
 		this.addRenderableWidget(Button.builder(
 				Component.translatable("gui.xishen.invite.decline", PathValues.DECLINE_INVITE_PENALTY),
 				button -> {
 					ClientPlayNetworking.send(new PathNetworking.InviteDecision(this.pathType.id(), false));
 					this.onClose();
-				}).bounds(left + CARD_W - 18 - btnW, btnY, btnW, 20).build());
+				}).bounds(left + CARD_W - 16 - btnW, btnY, btnW, 20).build());
 	}
 
 	@Override
@@ -63,52 +57,61 @@ public class PathInviteScreen extends Screen {
 
 		int left = (this.width - CARD_W) / 2;
 		int top = (this.height - CARD_H) / 2;
-		int accent = 0xFF000000 | this.pathType.color();
-		int accentDark = 0xFF000000 | darken(this.pathType.color(), 0.45F);
 
-		// 深空卡片底与星辉边框
-		graphics.fill(left - 2, top - 2, left + CARD_W + 2, top + CARD_H + 2, 0x80000000 | this.pathType.color());
-		graphics.fill(left, top, left + CARD_W, top + CARD_H, 0xEC0E1018);
-		graphics.fill(left, top, left + CARD_W, top + 1, accent);
-		graphics.fill(left, top + CARD_H - 1, left + CARD_W, top + CARD_H, accent);
-		graphics.fill(left, top, left + 1, top + CARD_H, accent);
-		graphics.fill(left + CARD_W - 1, top, left + CARD_W, top + CARD_H, accent);
+		// 原版像素倒角窗口
+		VanillaPixelGui.drawVanillaWindow(graphics, left, top, CARD_W, CARD_H);
 
-		// 标题
-		graphics.drawCenteredString(this.font, this.title, this.width / 2, top + 11, 0xFFD966);
+		// 顶部标题
+		int tw = this.font.width(this.title);
+		graphics.drawString(this.font, this.title, left + (CARD_W - tw) / 2, top + 8, VanillaPixelGui.TEXT_DARK, false);
 
-		// 中央神道徽章
-		int badgeSize = 32;
-		int bx = this.width / 2 - badgeSize / 2;
-		int by = top + 27;
-		graphics.fill(bx - 1, by - 1, bx + badgeSize + 1, by + badgeSize + 1, 0xFFE8C868);
-		graphics.fill(bx, by, bx + badgeSize, by + badgeSize, accent);
-		graphics.fill(bx + 2, by + 2, bx + badgeSize - 2, by + badgeSize - 2, accentDark);
-		graphics.pose().pushPose();
-		graphics.pose().translate(this.width / 2.0F, by + 9.0F, 0.0F);
-		graphics.pose().scale(1.6F, 1.6F, 1.0F);
-		graphics.drawCenteredString(this.font, this.pathType.zhName(), 0, 0, 0xFFFFFF);
-		graphics.pose().popPose();
+		// 凹陷夜空星辉小画幅（类似原版进度/画作视口）
+		int skyX = left + 12;
+		int skyY = top + 22;
+		int skyW = CARD_W - 24;
+		int skyH = 58;
+		VanillaPixelGui.drawRecessedBox(graphics, skyX, skyY, skyW, skyH, 0xFF1A1E2E);
 
-		// 神道名称
+		// 像素小星点
+		int[][] stars = {
+				{ 14, 10 }, { 38, 28 }, { 64, 14 }, { 88, 42 },
+				{ 154, 12 }, { 182, 34 }, { 208, 16 }, { 226, 44 }
+		};
+		for (int i = 0; i < stars.length; i++) {
+			int sx = skyX + stars[i][0];
+			int sy = skyY + stars[i][1];
+			graphics.fill(sx, sy, sx + 2, sy + 2, (i % 2 == 0) ? 0xFFFFE58A : 0xFFA8D4FF);
+		}
+
+		// 中央金色像素进度框 + 真实物品图标（2× 像素放大）
+		int frameSize = 30;
+		int fx = left + (CARD_W - frameSize) / 2;
+		int fy = skyY + 7;
+		VanillaPixelGui.drawRaisedCard(graphics, fx, fy, frameSize, frameSize,
+				VanillaPixelGui.GOLD_MID, VanillaPixelGui.GOLD_LIGHT, VanillaPixelGui.GOLD_OUTER);
+		VanillaPixelGui.drawRecessedBox(graphics, fx + 3, fy + 3, frameSize - 6, frameSize - 6, 0xFF2B2438);
+		graphics.renderItem(VanillaPixelGui.iconFor(this.pathType), fx + 7, fy + 7);
+
+		// 视口底部的神道名称（带微阴影白字）
 		Component pathName = Component.translatable(this.pathType.translationKey());
-		graphics.drawCenteredString(this.font, pathName, this.width / 2, by + badgeSize + 6, 0xFFFFFF);
+		graphics.drawCenteredString(this.font, pathName, this.width / 2, skyY + 42, 0xFFFFE57A);
 
-		// 邀请正文与警告说明（自动换行居中）
-		int textY = by + badgeSize + 22;
-		int maxTextW = CARD_W - 32;
+		// 下半区：经典原版石板深灰正文
+		int textY = skyY + skyH + 10;
+		int maxTextW = CARD_W - 28;
 		textY = drawWrappedCentered(graphics,
 				Component.translatable("gui.xishen.invite.desc", pathName),
-				textY, maxTextW, 0xD8E0F0);
+				textY, maxTextW, VanillaPixelGui.TEXT_DARK);
 		textY += 4;
 		textY = drawWrappedCentered(graphics,
 				Component.translatable("gui.xishen.invite.unique_note"),
-				textY, maxTextW, 0xE6C778);
+				textY, maxTextW, 0xFF7A4E00);
 		textY += 4;
 		drawWrappedCentered(graphics,
 				Component.translatable("gui.xishen.invite.decline_note", PathValues.DECLINE_INVITE_PENALTY),
-				textY, maxTextW, 0x9AA0AE);
+				textY, maxTextW, VanillaPixelGui.TEXT_MUTED);
 
+		VanillaPixelGui.drawPixelDivider(graphics, left + 10, top + CARD_H - 35, CARD_W - 20);
 		super.render(graphics, mouseX, mouseY, partialTick);
 	}
 
@@ -116,17 +119,11 @@ public class PathInviteScreen extends Screen {
 		List<FormattedCharSequence> lines = this.font.split(text, maxWidth);
 		int y = startY;
 		for (FormattedCharSequence line : lines) {
-			graphics.drawCenteredString(this.font, line, this.width / 2, y, color);
+			int lw = this.font.width(line);
+			graphics.drawString(this.font, line, (this.width - lw) / 2, y, color, false);
 			y += 10;
 		}
 		return y;
-	}
-
-	private static int darken(int color, float factor) {
-		int r = (int) (((color >> 16) & 0xFF) * factor);
-		int g = (int) (((color >> 8) & 0xFF) * factor);
-		int b = (int) ((color & 0xFF) * factor);
-		return (r << 16) | (g << 8) | b;
 	}
 
 	@Override

@@ -15,11 +15,11 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.sounds.SoundEvents;
 
 /**
- * 弈神道 7×7 围棋吃子残局界面：真实计算气数与提子，黑先一手提掉白棋即可破局并获得弈神道熟练度。
+ * 弈神道 7×7 围棋吃子残局界面（原版 Minecraft 像素风：倒角石板窗口 + 凹陷木纹像素棋盘 + 像素棋子）。
  */
 public class GoBoardScreen extends Screen {
-	private static final int PANEL_W = 246;
-	private static final int PANEL_H = 266;
+	private static final int PANEL_W = 248;
+	private static final int PANEL_H = 268;
 	private static final int CELL = 24;
 	private static final int BOARD_SPAN = CELL * (GoPuzzles.SIZE - 1);
 
@@ -29,7 +29,7 @@ public class GoBoardScreen extends Screen {
 	private boolean solved;
 	private boolean movedWrong;
 	private Component statusText;
-	private int statusColor = 0xB8C0CC;
+	private int statusColor = VanillaPixelGui.TEXT_DARK;
 
 	public GoBoardScreen(BlockPos boardPos, int initialPuzzleId) {
 		super(Component.translatable("gui.xishen.go.title"));
@@ -45,20 +45,20 @@ public class GoBoardScreen extends Screen {
 		this.solved = false;
 		this.movedWrong = false;
 		this.statusText = Component.literal(puzzle.hint());
-		this.statusColor = 0xD0C4A8;
+		this.statusColor = VanillaPixelGui.TEXT_DARK;
 	}
 
 	@Override
 	protected void init() {
 		int left = (this.width - PANEL_W) / 2;
 		int top = (this.height - PANEL_H) / 2;
-		int btnY = top + PANEL_H - 26;
+		int btnY = top + PANEL_H - 27;
 
 		this.addRenderableWidget(Button.builder(Component.translatable("gui.xishen.go.reset"), button ->
 				loadPuzzle(this.puzzleIndex)).bounds(left + 14, btnY, 64, 18).build());
 
 		this.addRenderableWidget(Button.builder(Component.translatable("gui.xishen.go.next"), button ->
-				loadPuzzle(this.puzzleIndex + 1)).bounds(left + 91, btnY, 64, 18).build());
+				loadPuzzle(this.puzzleIndex + 1)).bounds(left + 92, btnY, 64, 18).build());
 
 		this.addRenderableWidget(Button.builder(Component.translatable("gui.done"), button ->
 				this.onClose()).bounds(left + PANEL_W - 78, btnY, 64, 18).build());
@@ -96,7 +96,7 @@ public class GoBoardScreen extends Screen {
 		var player = Minecraft.getInstance().player;
 		if (!res.legal()) {
 			this.statusText = Component.translatable(res.messageKey());
-			this.statusColor = 0xE87A7A;
+			this.statusColor = 0xFF9E1E1E;
 			if (player != null) {
 				player.playSound(SoundEvents.WOOD_HIT, 0.5F, 0.7F);
 			}
@@ -109,7 +109,7 @@ public class GoBoardScreen extends Screen {
 			this.solved = true;
 			this.statusText = Component.translatable("gui.xishen.go.solved",
 					res.captured(), PathValues.YIX_PER_GO_PUZZLE);
-			this.statusColor = 0xFFE27A;
+			this.statusColor = 0xFF1F6E24;
 			if (player != null) {
 				player.playSound(SoundEvents.EXPERIENCE_ORB_PICKUP, 0.7F, 1.25F);
 			}
@@ -117,7 +117,7 @@ public class GoBoardScreen extends Screen {
 		} else {
 			this.movedWrong = true;
 			this.statusText = Component.translatable("gui.xishen.go.no_capture");
-			this.statusColor = 0xF0A868;
+			this.statusColor = 0xFF9A4E00;
 		}
 	}
 
@@ -129,53 +129,61 @@ public class GoBoardScreen extends Screen {
 		int top = (this.height - PANEL_H) / 2;
 		GoPuzzles.Puzzle puzzle = GoPuzzles.ALL.get(this.puzzleIndex);
 
-		// 外框面板
-		graphics.fill(left, top, left + PANEL_W, top + PANEL_H, 0xEA141216);
-		graphics.fill(left, top, left + PANEL_W, top + 1, 0xFF8C6B43);
-		graphics.fill(left, top + PANEL_H - 1, left + PANEL_W, top + PANEL_H, 0xFF8C6B43);
-		graphics.fill(left, top, left + 1, top + PANEL_H, 0xFF8C6B43);
-		graphics.fill(left + PANEL_W - 1, top, left + PANEL_W, top + PANEL_H, 0xFF8C6B43);
+		// 原版像素倒角灰底窗口
+		VanillaPixelGui.drawVanillaWindow(graphics, left, top, PANEL_W, PANEL_H);
 
-		// 标题与残局名
-		graphics.drawCenteredString(this.font,
-				Component.translatable("gui.xishen.go.header", this.puzzleIndex + 1, GoPuzzles.ALL.size(), puzzle.title()),
-				this.width / 2, top + 9, 0xFFE4A0);
-		graphics.drawCenteredString(this.font, Component.translatable("gui.xishen.go.turn"),
-				this.width / 2, top + 21, 0xB8B8C0);
+		// 标题与副标题（原版深灰无阴影字）
+		Component header = Component.translatable("gui.xishen.go.header",
+				this.puzzleIndex + 1, GoPuzzles.ALL.size(), puzzle.title());
+		graphics.drawString(this.font, header, left + (PANEL_W - this.font.width(header)) / 2,
+				top + 8, VanillaPixelGui.TEXT_DARK, false);
+		Component turn = Component.translatable("gui.xishen.go.turn");
+		graphics.drawString(this.font, turn, left + (PANEL_W - this.font.width(turn)) / 2,
+				top + 20, VanillaPixelGui.TEXT_MUTED, false);
 
-		// 木质棋盘底板
+		// 凹陷木纹像素棋盘
 		int ox = boardOriginX();
 		int oy = boardOriginY();
 		int pad = 16;
-		graphics.fill(ox - pad - 2, oy - pad - 2, ox + BOARD_SPAN + pad + 2, oy + BOARD_SPAN + pad + 2, 0xFF5A3B1C);
-		graphics.fill(ox - pad, oy - pad, ox + BOARD_SPAN + pad, oy + BOARD_SPAN + pad, 0xFFCFA05E);
+		int bx = ox - pad;
+		int by = oy - pad;
+		int bw = BOARD_SPAN + pad * 2;
+		int bh = BOARD_SPAN + pad * 2;
 
-		// 7x7 网格线
+		VanillaPixelGui.drawRecessedBox(graphics, bx - 3, by - 3, bw + 6, bh + 6, 0xFF6B4720);
+		VanillaPixelGui.drawRaisedCard(graphics, bx, by, bw, bh, 0xFFC99B59, 0xFFE0B87A, 0xFF8C6230);
+
+		// 像素木纹横条（每 4px 微调木色，呈现 MC 橡木像素质感）
+		for (int py = by + 2; py < by + bh - 2; py += 4) {
+			graphics.fill(bx + 2, py, bx + bw - 2, py + 2, ((py / 4) % 2 == 0) ? 0x18FFFFFF : 0x16000000);
+		}
+
+		// 7x7 像素网格线
 		for (int i = 0; i < GoPuzzles.SIZE; i++) {
 			int x = ox + i * CELL;
 			int y = oy + i * CELL;
-			graphics.fill(x, oy, x + 1, oy + BOARD_SPAN + 1, 0xFF332210);
-			graphics.fill(ox, y, ox + BOARD_SPAN + 1, y + 1, 0xFF332210);
+			graphics.fill(x, oy, x + 1, oy + BOARD_SPAN + 1, 0xFF3A2410);
+			graphics.fill(ox, y, ox + BOARD_SPAN + 1, y + 1, 0xFF3A2410);
 		}
-		// 星位（天元 + 四角星）
+		// 星位（3×3 像素点）
 		int[][] stars = { { 1, 1 }, { 1, 5 }, { 3, 3 }, { 5, 1 }, { 5, 5 } };
 		for (int[] s : stars) {
 			int sx = ox + s[1] * CELL;
 			int sy = oy + s[0] * CELL;
-			graphics.fill(sx - 2, sy - 2, sx + 3, sy + 3, 0xFF2B1B0C);
+			graphics.fill(sx - 1, sy - 1, sx + 2, sy + 2, 0xFF28180A);
 		}
 
-		// 绘制棋子
+		// 绘制像素棋子
 		for (int r = 0; r < GoPuzzles.SIZE; r++) {
 			for (int c = 0; c < GoPuzzles.SIZE; c++) {
 				int cell = this.board[r][c];
 				if (cell != GoPuzzles.EMPTY) {
-					drawStone(graphics, ox + c * CELL, oy + r * CELL, cell == GoPuzzles.BLACK, false);
+					drawPixelStone(graphics, ox + c * CELL, oy + r * CELL, cell == GoPuzzles.BLACK, false);
 				}
 			}
 		}
 
-		// 悬停落子虚影预览
+		// 悬停落子像素虚影
 		if (!this.solved && !this.movedWrong) {
 			int hc = (int) Math.round((mouseX - ox) / (double) CELL);
 			int hr = (int) Math.round((mouseY - oy) / (double) CELL);
@@ -183,27 +191,38 @@ public class GoBoardScreen extends Screen {
 				double gx = ox + hc * CELL;
 				double gy = oy + hr * CELL;
 				if (Math.hypot(mouseX - gx, mouseY - gy) <= CELL * 0.45) {
-					drawStone(graphics, (int) gx, (int) gy, true, true);
+					drawPixelStone(graphics, (int) gx, (int) gy, true, true);
 				}
 			}
 		}
 
-		// 底部状态提示
-		graphics.drawCenteredString(this.font, this.statusText, this.width / 2, oy + BOARD_SPAN + pad + 10, this.statusColor);
+		// 底部状态文字（无阴影原版风格）
+		int sw = this.font.width(this.statusText);
+		graphics.drawString(this.font, this.statusText, left + (PANEL_W - sw) / 2,
+				by + bh + 9, this.statusColor, false);
 
+		VanillaPixelGui.drawPixelDivider(graphics, left + 10, top + PANEL_H - 33, PANEL_W - 20);
 		super.render(graphics, mouseX, mouseY, partialTick);
 	}
 
-	private static void drawStone(GuiGraphics graphics, int cx, int cy, boolean black, boolean ghost) {
-		int outer = ghost ? 0x6616161C : (black ? 0xFF14141A : 0xFFC0BBB0);
-		int inner = ghost ? 0x7724242E : (black ? 0xFF25252E : 0xFFF4F1E8);
-		int shine = ghost ? 0x55484858 : (black ? 0xFF4A4A58 : 0xFFFFFFFF);
-		// 近似圆形棋子（半径 9px）
-		graphics.fill(cx - 8, cy - 5, cx + 9, cy + 6, outer);
-		graphics.fill(cx - 5, cy - 8, cx + 6, cy + 9, outer);
-		graphics.fill(cx - 7, cy - 7, cx + 8, cy + 8, outer);
-		graphics.fill(cx - 6, cy - 6, cx + 7, cy + 7, inner);
-		graphics.fill(cx - 4, cy - 5, cx - 1, cy - 2, shine);
+	/** 2×2 颗粒感的像素棋子（贴合 MC 原版像素风） */
+	private static void drawPixelStone(GuiGraphics graphics, int cx, int cy, boolean black, boolean ghost) {
+		int border = ghost ? 0x66141418 : (black ? 0xFF101014 : 0xFF8C877C);
+		int body = ghost ? 0x77262630 : (black ? 0xFF262630 : 0xFFF0EDE2);
+		int shade = ghost ? 0x55181820 : (black ? 0xFF1A1A22 : 0xFFD0CBBF);
+		int glint = ghost ? 0x66585868 : (black ? 0xFF56566A : 0xFFFFFFFF);
+		// 粗像素八角轮廓（半径 8px，2px 阶梯）
+		graphics.fill(cx - 4, cy - 8, cx + 5, cy + 9, border);
+		graphics.fill(cx - 8, cy - 4, cx + 9, cy + 5, border);
+		graphics.fill(cx - 6, cy - 6, cx + 7, cy + 7, border);
+		// 主体
+		graphics.fill(cx - 4, cy - 6, cx + 5, cy + 7, body);
+		graphics.fill(cx - 6, cy - 4, cx + 7, cy + 5, body);
+		// 右下像素暗面
+		graphics.fill(cx + 2, cy + 2, cx + 5, cy + 5, shade);
+		graphics.fill(cx - 2, cy + 4, cx + 4, cy + 6, shade);
+		// 左上 2×2 像素高光点
+		graphics.fill(cx - 4, cy - 4, cx - 2, cy - 2, glint);
 	}
 
 	@Override

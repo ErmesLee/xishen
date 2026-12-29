@@ -22,23 +22,18 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 十四神道面板（纯行为成长 + 唯一主修神道 + 神道星邀请响应入口）。
- *
- * <ul>
- *   <li><b>生存模式</b>：不显示自由加点「+」按钮；当未觉醒且某神道满 100 时，右侧显示「响应」按钮可打开神道星邀请界面</li>
- *   <li><b>创造模式</b>：保留「+」按钮（每次 +10 熟练度）以便快速测试邀请与升阶流程</li>
- *   <li><b>唯一主修</b>：已觉醒的主修神道带金色高亮边框，显示第 1~9 阶与 0~900 进度；其余 13 条仅记录普通职业熟练度（上限 100）</li>
- * </ul>
+ * 十四神道面板（原版 Minecraft 像素风：#C6C6C6 倒角石板窗口 + 凹陷物品槽 + 真实像素道具图标 + 经验条风格进度条）。
  */
 public class PathScreen extends Screen {
-	private static final int PANEL_W = 384;
-	private static final int PANEL_H = 274;
+	private static final int PANEL_W = 380;
+	private static final int PANEL_H = 278;
 	private static final int ROW_H = 30;
 	private static final int ROWS_PER_COLUMN = 7;
 	private static final int COLUMN_W = 184;
-	private static final int ROWS_TOP_OFFSET = 36;
-	private static final int ACTION_X_OFFSET = 148;
-	private static final int BAR_W = 118;
+	private static final int ROWS_TOP_OFFSET = 38;
+	private static final int ACTION_X_OFFSET = 147;
+	private static final int BAR_W = 114;
+	private static final int BAR_W_WIDE = 144;
 
 	private final Map<PathType, Button> creativePlusButtons = new EnumMap<>(PathType.class);
 	private final Map<PathType, Button> respondButtons = new EnumMap<>(PathType.class);
@@ -58,7 +53,7 @@ public class PathScreen extends Screen {
 			int index = type.ordinal();
 			int column = index / ROWS_PER_COLUMN;
 			int row = index % ROWS_PER_COLUMN;
-			int x = left + 10 + column * COLUMN_W;
+			int x = left + 11 + column * COLUMN_W;
 			int y = top + ROWS_TOP_OFFSET + row * ROW_H;
 
 			Button plus = Button.builder(Component.literal("+"), button ->
@@ -71,7 +66,7 @@ public class PathScreen extends Screen {
 
 			Button respond = Button.builder(Component.translatable("gui.xishen.paths.respond"), button ->
 					Minecraft.getInstance().setScreen(new PathInviteScreen(type)))
-					.bounds(x + ACTION_X_OFFSET - 4, y + 4, 30, 18)
+					.bounds(x + ACTION_X_OFFSET - 4, y + 4, 29, 18)
 					.tooltip(respondTooltip())
 					.build();
 			this.respondButtons.put(type, respond);
@@ -79,7 +74,7 @@ public class PathScreen extends Screen {
 		}
 
 		this.addRenderableWidget(Button.builder(Component.translatable("gui.done"), button -> this.onClose())
-				.bounds(left + PANEL_W - 74, top + PANEL_H - 25, 64, 18).build());
+				.bounds(left + PANEL_W - 72, top + PANEL_H - 26, 62, 18).build());
 	}
 
 	@Override
@@ -89,21 +84,17 @@ public class PathScreen extends Screen {
 		int left = (this.width - PANEL_W) / 2;
 		int top = (this.height - PANEL_H) / 2;
 
-		// 面板底 + 外框 + 底部信息栏分隔线
-		graphics.fill(left, top, left + PANEL_W, top + PANEL_H, 0xE0101014);
-		graphics.fill(left, top, left + PANEL_W, top + 1, 0xFF6A6A6A);
-		graphics.fill(left, top + PANEL_H - 1, left + PANEL_W, top + PANEL_H, 0xFF6A6A6A);
-		graphics.fill(left, top, left + 1, top + PANEL_H, 0xFF6A6A6A);
-		graphics.fill(left + PANEL_W - 1, top, left + PANEL_W, top + PANEL_H, 0xFF6A6A6A);
-		graphics.fill(left + 8, top + PANEL_H - 30, left + PANEL_W - 8, top + PANEL_H - 29, 0xFF3A3A44);
+		// 原版 Minecraft 像素倒角灰底窗口
+		VanillaPixelGui.drawVanillaWindow(graphics, left, top, PANEL_W, PANEL_H);
 
-		graphics.drawCenteredString(this.font, this.title, this.width / 2, top + 8, 0xFFFFFF);
+		// 标题（原版深灰无阴影字，像背包/箱子标题）
+		int titleW = this.font.width(this.title);
+		graphics.drawString(this.font, this.title, left + (PANEL_W - titleW) / 2, top + 8, VanillaPixelGui.TEXT_DARK, false);
 
 		PathData data = clientData();
 		boolean creative = Minecraft.getInstance().player != null && Minecraft.getInstance().player.isCreative();
 		PathType chosen = data.chosenPath();
 
-		// 顶部总览
 		int totalProficiency = 0;
 		for (PathType t : PathType.ALL) {
 			totalProficiency += data.proficiency(t);
@@ -114,10 +105,14 @@ public class PathScreen extends Screen {
 						data.level(chosen), PathType.MAX_LEVEL, totalProficiency)
 				: Component.translatable("gui.xishen.paths.summary.unawakened",
 						PathType.ACTIVATION_PROFICIENCY, totalProficiency);
-		graphics.drawCenteredString(this.font, summary, this.width / 2, top + 21,
-				chosen != null ? 0xF0D278 : 0xA8C0D8);
+		int sumW = this.font.width(summary);
+		graphics.drawString(this.font, summary, left + (PANEL_W - sumW) / 2, top + 20,
+				chosen != null ? 0xFF7A5200 : VanillaPixelGui.TEXT_MUTED, false);
 
-		// 底部模式/操作提示
+		VanillaPixelGui.drawPixelDivider(graphics, left + 8, top + 32, PANEL_W - 16);
+		VanillaPixelGui.drawPixelDivider(graphics, left + 8, top + PANEL_H - 32, PANEL_W - 16);
+
+		// 底部状态提示
 		Component footer;
 		if (creative) {
 			footer = Component.translatable("gui.xishen.paths.footer.creative", PathValues.CREATIVE_PROFICIENCY_STEP);
@@ -126,7 +121,7 @@ public class PathScreen extends Screen {
 		} else {
 			footer = Component.translatable("gui.xishen.paths.footer.survival", PathType.ACTIVATION_PROFICIENCY);
 		}
-		graphics.drawString(this.font, footer, left + 10, top + PANEL_H - 20, 0xB8BEC8, false);
+		graphics.drawString(this.font, footer, left + 10, top + PANEL_H - 21, VanillaPixelGui.TEXT_MUTED, false);
 
 		PathType hovered = null;
 
@@ -134,7 +129,7 @@ public class PathScreen extends Screen {
 			int index = type.ordinal();
 			int column = index / ROWS_PER_COLUMN;
 			int row = index % ROWS_PER_COLUMN;
-			int x = left + 10 + column * COLUMN_W;
+			int x = left + 11 + column * COLUMN_W;
 			int y = top + ROWS_TOP_OFFSET + row * ROW_H;
 
 			int proficiency = data.proficiency(type);
@@ -142,69 +137,66 @@ public class PathScreen extends Screen {
 			boolean isMain = data.isChosen(type);
 			boolean canRespond = data.canRespondInvite(type);
 			boolean maxed = proficiency >= cap;
+			int rowBarW = (canRespond || creative) ? BAR_W : BAR_W_WIDE;
 
-			// 主修神道或待响应邀请高亮底框
+			// 单行像素卡片（主修=原版进度金色边框，待响应=星蓝高亮，普通=石板微凸卡片）
 			if (isMain) {
-				graphics.fill(x - 2, y - 2, x + 174, y + 26, 0x33D8B24C);
-				graphics.fill(x - 2, y - 2, x + 174, y - 1, 0xCCFFD966);
-				graphics.fill(x - 2, y + 25, x + 174, y + 26, 0xCCFFD966);
+				VanillaPixelGui.drawRaisedCard(graphics, x - 1, y - 1, 176, 27,
+						VanillaPixelGui.GOLD_BG, VanillaPixelGui.GOLD_LIGHT, VanillaPixelGui.GOLD_OUTER);
 			} else if (canRespond) {
-				graphics.fill(x - 2, y - 2, x + 174, y + 26, 0x2A5CC8FF);
-				graphics.fill(x - 2, y - 2, x + 174, y - 1, 0xAA78D6FF);
-				graphics.fill(x - 2, y + 25, x + 174, y + 26, 0xAA78D6FF);
+				VanillaPixelGui.drawRaisedCard(graphics, x - 1, y - 1, 176, 27,
+						VanillaPixelGui.INVITE_BG, VanillaPixelGui.INVITE_LIGHT, VanillaPixelGui.INVITE_OUTER);
+			} else {
+				VanillaPixelGui.drawRaisedCard(graphics, x - 1, y - 1, 176, 27,
+						0xFFB8B8B8, 0xFFD8D8D8, 0xFF7A7A7A);
 			}
 
-			// 代表色方块 + 汉字
-			int color = (isMain || canRespond) ? type.color() : darken(type.color(), 0.45F);
-			graphics.fill(x, y, x + 20, y + 20, 0xFF000000 | color);
-			graphics.fill(x + 1, y + 1, x + 19, y + 19, 0xFF000000 | darken(color, 0.55F));
-			graphics.drawCenteredString(this.font, type.zhName(), x + 10, y + 6, 0xFFFFFF);
+			// 左侧原版 20×20 凹陷物品槽 + 真实像素道具图标
+			int slotBg = isMain ? 0xFFA68D56 : (canRespond ? 0xFF6B8EA3 : VanillaPixelGui.SLOT_BG);
+			VanillaPixelGui.drawRecessedBox(graphics, x + 2, y + 2, 20, 20, slotBg);
+			graphics.renderItem(VanillaPixelGui.iconFor(type), x + 4, y + 4);
 
-			// 名字
-			int nameColor = isMain ? 0xFFE57F : (data.hasChosenPath() ? 0xA8A8B0 : 0xFFFFFF);
-			graphics.drawString(this.font, Component.translatable(type.translationKey()), x + 26, y + 1, nameColor, false);
+			// 神道名（主修深金褐，普通深灰）
+			int nameColor = isMain ? 0xFF6B4300 : (canRespond ? 0xFF104868 : VanillaPixelGui.TEXT_DARK);
+			graphics.drawString(this.font, Component.translatable(type.translationKey()), x + 26, y + 2, nameColor, false);
 
-			// 状态文字 + 右对齐熟练度数字
+			// 右对齐熟练度数字
+			String numbers = proficiency + "/" + cap;
+			int numX = x + 26 + rowBarW - this.font.width(numbers);
+			graphics.drawString(this.font, numbers, numX, y + 2, VanillaPixelGui.TEXT_MUTED, false);
+
+			// 第二行状态
 			String status;
 			int statusColor;
 			if (isMain) {
 				status = Component.translatable("gui.xishen.paths.tier.main", data.level(type), PathType.MAX_LEVEL).getString();
-				statusColor = 0xF5D97E;
+				statusColor = 0xFF8C5B00;
 			} else if (canRespond) {
 				status = Component.translatable("gui.xishen.paths.invite_ready").getString();
-				statusColor = 0x7CE0FF;
+				statusColor = 0xFF166896;
 			} else if (data.hasChosenPath()) {
 				status = Component.translatable("gui.xishen.paths.ordinary").getString();
-				statusColor = 0x787882;
+				statusColor = 0xFF6A6A6A;
 			} else {
 				status = Component.translatable("gui.xishen.paths.inactive", proficiency, PathType.ACTIVATION_PROFICIENCY).getString();
-				statusColor = 0x909098;
+				statusColor = 0xFF5A5A5A;
 			}
-			String numbers = proficiency + " / " + cap;
-			int numX = x + 26 + BAR_W - this.font.width(numbers);
 			graphics.drawString(this.font, status, x + 26, y + 11, statusColor, false);
-			graphics.drawString(this.font, numbers, numX, y + 11, 0x7A7A84, false);
 
-			// 进度条
-			int barX = x + 26;
-			int barY = y + 22;
-			int filled;
+			// 像素分段进度条（原版经验条手感）
+			double ratio;
 			if (maxed) {
-				filled = BAR_W;
+				ratio = 1.0;
 			} else if (isMain) {
-				int within = proficiency % PathType.PROFICIENCY_PER_LEVEL;
-				filled = (int) Math.round(BAR_W * (within / (double) PathType.PROFICIENCY_PER_LEVEL));
+				ratio = (proficiency % PathType.PROFICIENCY_PER_LEVEL) / (double) PathType.PROFICIENCY_PER_LEVEL;
 			} else {
-				filled = (int) Math.round(BAR_W * (proficiency / (double) PathType.ACTIVATION_PROFICIENCY));
+				ratio = proficiency / (double) PathType.ACTIVATION_PROFICIENCY;
 			}
-			graphics.fill(barX, barY, barX + BAR_W, barY + 2, 0xFF2A2A2A);
-			if (filled > 0) {
-				int barColor = isMain ? (0xFF000000 | type.color())
-						: (canRespond ? 0xFF66D8FF : (0xFF000000 | darken(type.color(), 0.75F)));
-				graphics.fill(barX, barY, barX + filled, barY + 2, barColor);
-			}
+			int barMain = isMain ? 0xFFD99E1E : (canRespond ? 0xFF289AD6 : 0xFF56A832);
+			int barLight = isMain ? 0xFFFFD864 : (canRespond ? 0xFF7CD8FF : 0xFF8EE05A);
+			VanillaPixelGui.drawPixelBar(graphics, x + 26, y + 20, rowBarW, ratio, barMain, barLight);
 
-			// 按钮显示切换：待响应邀请优先显示「响应」；其余情况仅创造模式显示「+」
+			// 按钮：待响应优先显示「响应」，其余仅创造模式显示「+」
 			Button respond = this.respondButtons.get(type);
 			Button plus = this.creativePlusButtons.get(type);
 			if (respond != null) {
@@ -217,7 +209,7 @@ public class PathScreen extends Screen {
 				plus.active = showPlus && !maxed;
 			}
 
-			int hoverEnd = (canRespond || creative) ? (x + ACTION_X_OFFSET - 6) : (x + 172);
+			int hoverEnd = (canRespond || creative) ? (x + ACTION_X_OFFSET - 6) : (x + 174);
 			if (mouseX >= x && mouseX < hoverEnd && mouseY >= y && mouseY < y + ROW_H - 4) {
 				hovered = type;
 			}
@@ -244,13 +236,6 @@ public class PathScreen extends Screen {
 	private static Tooltip respondTooltip() {
 		return Tooltip.create(Component.translatable("gui.xishen.paths.respond.tip",
 				PathValues.DECLINE_INVITE_PENALTY));
-	}
-
-	private static int darken(int color, float factor) {
-		int r = (int) (((color >> 16) & 0xFF) * factor);
-		int g = (int) (((color >> 8) & 0xFF) * factor);
-		int b = (int) ((color & 0xFF) * factor);
-		return (r << 16) | (g << 8) | b;
 	}
 
 	private PathData clientData() {
