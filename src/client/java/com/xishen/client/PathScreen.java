@@ -22,26 +22,26 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * 十四神道面板：两列展示全部 14 条神道的代表色、名称、阶数、熟练度进度条与「+」加点按钮。
+ * 十四神道面板（纯行为成长 + 唯一主修神道 + 神道星邀请响应入口）。
  *
  * <ul>
- *   <li>熟练度 0~99：未激活，进度条按 0~100 推进</li>
- *   <li>熟练度 100~899：第 1~8 阶，进度条按当前阶内 0~100 推进</li>
- *   <li>熟练度 900（满阶）：第 9 阶，进度条保持满格</li>
- *   <li>点「+」消耗 1 点加点换取 +{@link PathValues#PROFICIENCY_PER_POINT} 熟练度（创造模式不消耗）</li>
+ *   <li><b>生存模式</b>：不显示自由加点「+」按钮；当未觉醒且某神道满 100 时，右侧显示「响应」按钮可打开神道星邀请界面</li>
+ *   <li><b>创造模式</b>：保留「+」按钮（每次 +10 熟练度）以便快速测试邀请与升阶流程</li>
+ *   <li><b>唯一主修</b>：已觉醒的主修神道带金色高亮边框，显示第 1~9 阶与 0~900 进度；其余 13 条仅记录普通职业熟练度（上限 100）</li>
  * </ul>
  */
 public class PathScreen extends Screen {
-	private static final int PANEL_W = 368;
+	private static final int PANEL_W = 384;
 	private static final int PANEL_H = 274;
 	private static final int ROW_H = 30;
 	private static final int ROWS_PER_COLUMN = 7;
-	private static final int COLUMN_W = 176;
+	private static final int COLUMN_W = 184;
 	private static final int ROWS_TOP_OFFSET = 36;
-	private static final int PLUS_X_OFFSET = 148;
+	private static final int ACTION_X_OFFSET = 148;
 	private static final int BAR_W = 118;
 
-	private final Map<PathType, Button> plusButtons = new EnumMap<>(PathType.class);
+	private final Map<PathType, Button> creativePlusButtons = new EnumMap<>(PathType.class);
+	private final Map<PathType, Button> respondButtons = new EnumMap<>(PathType.class);
 
 	public PathScreen() {
 		super(Component.translatable("gui.xishen.paths.title"));
@@ -49,7 +49,8 @@ public class PathScreen extends Screen {
 
 	@Override
 	protected void init() {
-		this.plusButtons.clear();
+		this.creativePlusButtons.clear();
+		this.respondButtons.clear();
 		int left = (this.width - PANEL_W) / 2;
 		int top = (this.height - PANEL_H) / 2;
 
@@ -61,12 +62,20 @@ public class PathScreen extends Screen {
 			int y = top + ROWS_TOP_OFFSET + row * ROW_H;
 
 			Button plus = Button.builder(Component.literal("+"), button ->
-					ClientPlayNetworking.send(new PathNetworking.SpendPoint(type.id())))
-					.bounds(x + PLUS_X_OFFSET, y + 4, 18, 18)
-					.tooltip(plusTooltip())
+					ClientPlayNetworking.send(new PathNetworking.CreativeAddProficiency(type.id())))
+					.bounds(x + ACTION_X_OFFSET, y + 4, 24, 18)
+					.tooltip(creativePlusTooltip())
 					.build();
-			this.plusButtons.put(type, plus);
+			this.creativePlusButtons.put(type, plus);
 			this.addRenderableWidget(plus);
+
+			Button respond = Button.builder(Component.translatable("gui.xishen.paths.respond"), button ->
+					Minecraft.getInstance().setScreen(new PathInviteScreen(type)))
+					.bounds(x + ACTION_X_OFFSET - 4, y + 4, 30, 18)
+					.tooltip(respondTooltip())
+					.build();
+			this.respondButtons.put(type, respond);
+			this.addRenderableWidget(respond);
 		}
 
 		this.addRenderableWidget(Button.builder(Component.translatable("gui.done"), button -> this.onClose())
@@ -91,30 +100,35 @@ public class PathScreen extends Screen {
 		graphics.drawCenteredString(this.font, this.title, this.width / 2, top + 8, 0xFFFFFF);
 
 		PathData data = clientData();
-		PathType hovered = null;
-
-		int activatedCount = 0;
-		int totalProficiency = 0;
-		int totalLevel = 0;
-		for (PathType t : PathType.ALL) {
-			int prof = data.proficiency(t);
-			totalProficiency += prof;
-			totalLevel += data.level(t);
-			if (prof >= PathType.ACTIVATION_PROFICIENCY) {
-				activatedCount++;
-			}
-		}
-		String summary = Component.translatable("gui.xishen.paths.summary",
-				activatedCount, PathType.COUNT,
-				totalProficiency, PathType.MAX_PROFICIENCY * PathType.COUNT,
-				String.format("%.1f", totalLevel / (double) PathType.COUNT)).getString();
-		graphics.drawCenteredString(this.font, summary, this.width / 2, top + 21, 0xA8C0D8);
-
 		boolean creative = Minecraft.getInstance().player != null && Minecraft.getInstance().player.isCreative();
-		String points = creative
-				? Component.translatable("gui.xishen.paths.points.creative").getString()
-				: Component.translatable("gui.xishen.paths.points", data.points()).getString();
-		graphics.drawString(this.font, points, left + 10, top + PANEL_H - 20, 0xC8C8C8, false);
+		PathType chosen = data.chosenPath();
+
+		// 顶部总览
+		int totalProficiency = 0;
+		for (PathType t : PathType.ALL) {
+			totalProficiency += data.proficiency(t);
+		}
+		Component summary = chosen != null
+				? Component.translatable("gui.xishen.paths.summary.chosen",
+						Component.translatable(chosen.translationKey()),
+						data.level(chosen), PathType.MAX_LEVEL, totalProficiency)
+				: Component.translatable("gui.xishen.paths.summary.unawakened",
+						PathType.ACTIVATION_PROFICIENCY, totalProficiency);
+		graphics.drawCenteredString(this.font, summary, this.width / 2, top + 21,
+				chosen != null ? 0xF0D278 : 0xA8C0D8);
+
+		// 底部模式/操作提示
+		Component footer;
+		if (creative) {
+			footer = Component.translatable("gui.xishen.paths.footer.creative", PathValues.CREATIVE_PROFICIENCY_STEP);
+		} else if (chosen != null) {
+			footer = Component.translatable("gui.xishen.paths.footer.chosen");
+		} else {
+			footer = Component.translatable("gui.xishen.paths.footer.survival", PathType.ACTIVATION_PROFICIENCY);
+		}
+		graphics.drawString(this.font, footer, left + 10, top + PANEL_H - 20, 0xB8BEC8, false);
+
+		PathType hovered = null;
 
 		for (PathType type : PathType.ALL) {
 			int index = type.ordinal();
@@ -124,51 +138,88 @@ public class PathScreen extends Screen {
 			int y = top + ROWS_TOP_OFFSET + row * ROW_H;
 
 			int proficiency = data.proficiency(type);
-			int level = data.level(type);
-			boolean activated = proficiency >= PathType.ACTIVATION_PROFICIENCY;
-			boolean maxed = proficiency >= PathType.MAX_PROFICIENCY;
+			int cap = data.maxProficiency(type);
+			boolean isMain = data.isChosen(type);
+			boolean canRespond = data.canRespondInvite(type);
+			boolean maxed = proficiency >= cap;
 
-			// 代表色方块 + 汉字（激活后提亮）
-			int color = activated ? type.color() : darken(type.color(), 0.45F);
+			// 主修神道或待响应邀请高亮底框
+			if (isMain) {
+				graphics.fill(x - 2, y - 2, x + 174, y + 26, 0x33D8B24C);
+				graphics.fill(x - 2, y - 2, x + 174, y - 1, 0xCCFFD966);
+				graphics.fill(x - 2, y + 25, x + 174, y + 26, 0xCCFFD966);
+			} else if (canRespond) {
+				graphics.fill(x - 2, y - 2, x + 174, y + 26, 0x2A5CC8FF);
+				graphics.fill(x - 2, y - 2, x + 174, y - 1, 0xAA78D6FF);
+				graphics.fill(x - 2, y + 25, x + 174, y + 26, 0xAA78D6FF);
+			}
+
+			// 代表色方块 + 汉字
+			int color = (isMain || canRespond) ? type.color() : darken(type.color(), 0.45F);
 			graphics.fill(x, y, x + 20, y + 20, 0xFF000000 | color);
 			graphics.fill(x + 1, y + 1, x + 19, y + 19, 0xFF000000 | darken(color, 0.55F));
 			graphics.drawCenteredString(this.font, type.zhName(), x + 10, y + 6, 0xFFFFFF);
 
 			// 名字
-			graphics.drawString(this.font, Component.translatable(type.translationKey()), x + 26, y + 1, 0xFFFFFF, false);
+			int nameColor = isMain ? 0xFFE57F : (data.hasChosenPath() ? 0xA8A8B0 : 0xFFFFFF);
+			graphics.drawString(this.font, Component.translatable(type.translationKey()), x + 26, y + 1, nameColor, false);
 
-			// 状态 + 右对齐熟练度数字（避免与「+」按钮重叠）
-			String status = activated
-					? Component.translatable("gui.xishen.paths.tier", level, PathType.MAX_LEVEL).getString()
-					: Component.translatable("gui.xishen.paths.inactive", proficiency, PathType.ACTIVATION_PROFICIENCY).getString();
-			String numbers = proficiency + " / " + PathType.MAX_PROFICIENCY;
+			// 状态文字 + 右对齐熟练度数字
+			String status;
+			int statusColor;
+			if (isMain) {
+				status = Component.translatable("gui.xishen.paths.tier.main", data.level(type), PathType.MAX_LEVEL).getString();
+				statusColor = 0xF5D97E;
+			} else if (canRespond) {
+				status = Component.translatable("gui.xishen.paths.invite_ready").getString();
+				statusColor = 0x7CE0FF;
+			} else if (data.hasChosenPath()) {
+				status = Component.translatable("gui.xishen.paths.ordinary").getString();
+				statusColor = 0x787882;
+			} else {
+				status = Component.translatable("gui.xishen.paths.inactive", proficiency, PathType.ACTIVATION_PROFICIENCY).getString();
+				statusColor = 0x909098;
+			}
+			String numbers = proficiency + " / " + cap;
 			int numX = x + 26 + BAR_W - this.font.width(numbers);
-			graphics.drawString(this.font, status, x + 26, y + 11, activated ? 0xE0E0A0 : 0x909090, false);
-			graphics.drawString(this.font, numbers, numX, y + 11, 0x808088, false);
+			graphics.drawString(this.font, status, x + 26, y + 11, statusColor, false);
+			graphics.drawString(this.font, numbers, numX, y + 11, 0x7A7A84, false);
 
-			// 进度条：满阶保持满格，否则按当前 0~100 阶内进度显示
+			// 进度条
 			int barX = x + 26;
 			int barY = y + 22;
 			int filled;
 			if (maxed) {
 				filled = BAR_W;
-			} else {
-				int within = activated ? (proficiency % PathType.PROFICIENCY_PER_LEVEL) : proficiency;
+			} else if (isMain) {
+				int within = proficiency % PathType.PROFICIENCY_PER_LEVEL;
 				filled = (int) Math.round(BAR_W * (within / (double) PathType.PROFICIENCY_PER_LEVEL));
+			} else {
+				filled = (int) Math.round(BAR_W * (proficiency / (double) PathType.ACTIVATION_PROFICIENCY));
 			}
 			graphics.fill(barX, barY, barX + BAR_W, barY + 2, 0xFF2A2A2A);
 			if (filled > 0) {
-				graphics.fill(barX, barY, barX + filled, barY + 2, 0xFF000000 | type.color());
+				int barColor = isMain ? (0xFF000000 | type.color())
+						: (canRespond ? 0xFF66D8FF : (0xFF000000 | darken(type.color(), 0.75F)));
+				graphics.fill(barX, barY, barX + filled, barY + 2, barColor);
 			}
 
-			// 悬停行信息区域排除「+」按钮，防止双 Tooltip 重叠
-			if (mouseX >= x && mouseX < x + PLUS_X_OFFSET - 2 && mouseY >= y && mouseY < y + ROW_H - 4) {
-				hovered = type;
+			// 按钮显示切换：待响应邀请优先显示「响应」；其余情况仅创造模式显示「+」
+			Button respond = this.respondButtons.get(type);
+			Button plus = this.creativePlusButtons.get(type);
+			if (respond != null) {
+				respond.visible = canRespond;
+				respond.active = canRespond;
 			}
-
-			Button plus = this.plusButtons.get(type);
 			if (plus != null) {
-				plus.active = (creative || data.points() > 0) && !maxed;
+				boolean showPlus = creative && !canRespond;
+				plus.visible = showPlus;
+				plus.active = showPlus && !maxed;
+			}
+
+			int hoverEnd = (canRespond || creative) ? (x + ACTION_X_OFFSET - 6) : (x + 172);
+			if (mouseX >= x && mouseX < hoverEnd && mouseY >= y && mouseY < y + ROW_H - 4) {
+				hovered = type;
 			}
 		}
 
@@ -180,14 +231,19 @@ public class PathScreen extends Screen {
 					Component.translatable("gui.xishen.paths.source", Component.translatable(hovered.sourceKey()))
 							.withStyle(ChatFormatting.GRAY),
 					Component.translatable("gui.xishen.paths.prof", data.proficiency(hovered),
-							PathType.MAX_PROFICIENCY).withStyle(ChatFormatting.DARK_GRAY)
+							data.maxProficiency(hovered)).withStyle(ChatFormatting.DARK_GRAY)
 			), mouseX, mouseY);
 		}
 	}
 
-	private static Tooltip plusTooltip() {
-		return Tooltip.create(Component.translatable("gui.xishen.paths.plus.tip",
-				PathType.MAX_PROFICIENCY, PathType.PROFICIENCY_PER_LEVEL));
+	private static Tooltip creativePlusTooltip() {
+		return Tooltip.create(Component.translatable("gui.xishen.paths.creative_plus.tip",
+				PathValues.CREATIVE_PROFICIENCY_STEP));
+	}
+
+	private static Tooltip respondTooltip() {
+		return Tooltip.create(Component.translatable("gui.xishen.paths.respond.tip",
+				PathValues.DECLINE_INVITE_PENALTY));
 	}
 
 	private static int darken(int color, float factor) {

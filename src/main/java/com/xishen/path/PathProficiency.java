@@ -25,27 +25,10 @@ import java.util.Map;
 import java.util.UUID;
 
 /**
- * 职业熟练度的获取（行为 → 神道）。数值集中在 {@link PathValues}。
+ * 职业熟练度的获取（纯行为成长：14 类日常行为 → 对应神道熟练度）。
  *
- * <pre>
- *   挖方块            → 力 +1
- *   收割成熟作物      → 黄 +1
- *   与村民交易        → 黄 +2      （按交易统计增量）
- *   普通击杀生物      → 兵 +3
- *   潜行击杀生物      → 娼 +5
- *   合成物品          → 巧 +2      （ResultSlotMixin）
- *   真实放置方块      → 巧 +1      （BlockItemPlaceMixin）
- *   放置红石元件      → 弈 +1      （BlockItemPlaceMixin）
- *   成功投掷末影之眼  → 卜 +3      （EnderEyeUseMixin）
- *   进入新群系        → 卜 +2
- *   真实放置画作      → 青 +3      （HangingEntityPlaceMixin）
- *   使用附魔台        → 书 +2
- *   使用酿造台        → 巫 +2
- *   打开箱子 / 木桶   → 盗 +1
- *   真正驯服动物      → 偶 +2      （TamableAnimalTameMixin）
- *   吃完食物          → 医 +2      （LivingEntityEatMixin）
- *   音符盒 / 唱片机   → 戏 +2
- * </pre>
+ * <p>当玩家尚未觉醒主修神道、且任意一条神道的职业熟练度从 &lt;100 达到 100 时，
+ * 不再自动激活，而是向客户端发送「神道星邀请」弹窗，由玩家决定接受（绑定唯一主修）或拒绝（熟练度 -50）。
  */
 public final class PathProficiency {
 	private PathProficiency() {
@@ -54,20 +37,37 @@ public final class PathProficiency {
 	private static final Map<UUID, Integer> LAST_TRADE_COUNT = new HashMap<>();
 	private static final Map<UUID, String> LAST_BIOME = new HashMap<>();
 
-	/** 服务端：给玩家某条神道加熟练度（超过上限会截断，激活时发放奖励并触发反馈） */
+	/** 服务端：给玩家某条神道增加熟练度，并在合适时机触发神道星邀请或主修升阶 */
 	public static void gain(ServerPlayer player, PathType type, int amount) {
 		if (amount <= 0) {
 			return;
 		}
-		PathData data = PathAttachments.get(player);
-		PathData updated = data.addProficiency(type, amount);
-		if (!updated.equals(data)) {
-			boolean justActivated = !data.activated(type) && updated.activated(type);
-			if (justActivated) {
-				updated = updated.withPoints(updated.points() + PathValues.ACTIVATION_POINT_REWARD);
-			}
+		PathData before = PathAttachments.get(player);
+		int oldProf = before.proficiency(type);
+		PathData updated = before.addProficiency(type, amount);
+		int newProf = updated.proficiency(type);
+		if (updated.equals(before)) {
+			return;
+		}
+
+		if (updated.isChosen(type)) {
+			// 已绑定唯一主修神道：正常升阶并触发反馈
 			PathAttachments.set(player, updated);
-			PathFeedback.onProficiencyChanged(player, type, data.proficiency(type), updated.proficiency(type));
+			PathFeedback.onChosenProficiencyChanged(player, type, oldProf, newProf);
+			return;
+		}
+
+		// 未觉醒主修神道：若本次恰好跨过 100，则触发神道星邀请选择界面
+		boolean crossedInvite = !updated.hasChosenPath()
+				&& oldProf < PathType.ACTIVATION_PROFICIENCY
+				&& newProf >= PathType.ACTIVATION_PROFICIENCY;
+		if (crossedInvite) {
+			updated = updated.withPendingInvite(type);
+			PathAttachments.set(player, updated);
+			PathFeedback.onInviteReceived(player, type);
+			PathNetworking.sendOpenInvite(player, type);
+		} else {
+			PathAttachments.set(player, updated);
 		}
 	}
 
@@ -84,7 +84,6 @@ public final class PathProficiency {
 		});
 
 		// ② 使用交互方块：附魔台 → 书；酿造台 → 巫；箱子/木桶 → 盗；音符盒/唱片机 → 戏
-		// 仅主手触发，且排除潜行贴块场景，避免双倍触发或放方块误判
 		UseBlockCallback.EVENT.register((player, world, hand, hitResult) -> {
 			if (world.isClientSide || hand != InteractionHand.MAIN_HAND
 					|| !(player instanceof ServerPlayer serverPlayer)) {

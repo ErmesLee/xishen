@@ -11,7 +11,7 @@ public final class PathValues {
 
 	/** 挖任意方块 → 力 */
 	public static final int LI_PER_BLOCK = 1;
-	/** 收割作物 → 黄 */
+	/** 收割成熟作物 → 黄 */
 	public static final int HUANG_PER_CROP = 1;
 	/** 与村民交易一次 → 黄 */
 	public static final int HUANG_PER_TRADE = 2;
@@ -25,7 +25,7 @@ public final class PathValues {
 	public static final int QIAO_PER_PLACE = 1;
 	/** 放置红石元件 → 弈 */
 	public static final int YIX_PER_REDSTONE = 1;
-	/** 使用末影之眼 → 卜 */
+	/** 投掷末影之眼 → 卜 */
 	public static final int BU_PER_EYE = 3;
 	/** 进入新群系 → 卜 */
 	public static final int BU_PER_BIOME = 2;
@@ -37,21 +37,18 @@ public final class PathValues {
 	public static final int WU_PER_BREW = 2;
 	/** 开箱子/木桶 → 盗 */
 	public static final int DAO_PER_CHEST = 1;
-	/** 驯服动物 → 偶 */
+	/** 成功驯服动物 → 偶 */
 	public static final int OU_PER_TAME = 2;
-	/** 吃东西 → 医 */
+	/** 吃完食物 → 医 */
 	public static final int YI_PER_EAT = 2;
 	/** 音符盒/唱片机 → 戏 */
 	public static final int XI_PER_MUSIC = 2;
 
-	// ---------------- 加点
+	// ---------------- 神道星邀请与创造调试
 
-	/** 1 点加点换多少熟练度 */
-	public static final int PROFICIENCY_PER_POINT = 10;
+	/** 拒绝神道星邀请时扣除的职业熟练度（之后需重新积累到 100 再次触发邀请） */
+	public static final int DECLINE_INVITE_PENALTY = 50;
 
-	/**
-	 * 一条神道**激活**时奖励多少加点（默认 1）。
-	 * 这是"加点从哪来"的临时规则：以后改成升级给/任务给，只改这里或换成别的事件。
-	 */
-	public static final int ACTIVATION_POINT_REWARD = 1;
+	/** 创造模式面板点击「+」每次增加的熟练度（仅用于调试） */
+	public static final int CREATIVE_PROFICIENCY_STEP = 10;
 }

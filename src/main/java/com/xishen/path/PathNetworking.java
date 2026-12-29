@@ -12,63 +12,110 @@ import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.server.level.ServerPlayer;
 
 /**
- * 加点的网络包：客户端点「+」→ 发这个包 → 服务端校验并扣点提升熟练度
- * （数据是同步附件，服务端改完会自动同步回客户端，并触发激活奖励与进阶反馈）。
+ * 神道网络包：
+ * <ul>
+ *   <li>S2C {@link OpenPathInvite}：服务端通知客户端弹出「神道星邀请」选择界面</li>
+ *   <li>C2S {@link InviteDecision}：玩家在邀请界面点击「接受」或「拒绝（-50）」</li>
+ *   <li>C2S {@link CreativeAddProficiency}：创造模式在面板点击「+」调试熟练度</li>
+ * </ul>
  */
 public final class PathNetworking {
 	private PathNetworking() {
 	}
 
-	/** C2S：消耗 1 点加点提升某条神道熟练度 */
-	public record SpendPoint(String pathId) implements CustomPacketPayload {
-		public static final CustomPacketPayload.Type<SpendPoint> TYPE =
-				new CustomPacketPayload.Type<>(XishenMod.id("spend_point"));
+	/** S2C：打开指定神道的「神道星邀请」界面 */
+	public record OpenPathInvite(String pathId) implements CustomPacketPayload {
+		public static final CustomPacketPayload.Type<OpenPathInvite> TYPE =
+				new CustomPacketPayload.Type<>(XishenMod.id("open_path_invite"));
 
-		public static final StreamCodec<RegistryFriendlyByteBuf, SpendPoint> CODEC = StreamCodec.composite(
-				ByteBufCodecs.STRING_UTF8, SpendPoint::pathId,
-				SpendPoint::new);
+		public static final StreamCodec<RegistryFriendlyByteBuf, OpenPathInvite> CODEC = StreamCodec.composite(
+				ByteBufCodecs.STRING_UTF8, OpenPathInvite::pathId,
+				OpenPathInvite::new);
 
 		@Override
-		public CustomPacketPayload.Type<SpendPoint> type() {
+		public CustomPacketPayload.Type<OpenPathInvite> type() {
+			return TYPE;
+		}
+	}
+
+	/** C2S：响应神道星邀请（accept=true 绑定唯一主修，false 拒绝并扣除 50 熟练度） */
+	public record InviteDecision(String pathId, boolean accept) implements CustomPacketPayload {
+		public static final CustomPacketPayload.Type<InviteDecision> TYPE =
+				new CustomPacketPayload.Type<>(XishenMod.id("invite_decision"));
+
+		public static final StreamCodec<RegistryFriendlyByteBuf, InviteDecision> CODEC = StreamCodec.composite(
+				ByteBufCodecs.STRING_UTF8, InviteDecision::pathId,
+				ByteBufCodecs.BOOL, InviteDecision::accept,
+				InviteDecision::new);
+
+		@Override
+		public CustomPacketPayload.Type<InviteDecision> type() {
+			return TYPE;
+		}
+	}
+
+	/** C2S：创造模式调试用「+」按钮（生存模式由服务端直接拒绝） */
+	public record CreativeAddProficiency(String pathId) implements CustomPacketPayload {
+		public static final CustomPacketPayload.Type<CreativeAddProficiency> TYPE =
+				new CustomPacketPayload.Type<>(XishenMod.id("creative_add_prof"));
+
+		public static final StreamCodec<RegistryFriendlyByteBuf, CreativeAddProficiency> CODEC = StreamCodec.composite(
+				ByteBufCodecs.STRING_UTF8, CreativeAddProficiency::pathId,
+				CreativeAddProficiency::new);
+
+		@Override
+		public CustomPacketPayload.Type<CreativeAddProficiency> type() {
 			return TYPE;
 		}
 	}
 
 	public static void register() {
-		PayloadTypeRegistry.playC2S().register(SpendPoint.TYPE, SpendPoint.CODEC);
-		ServerPlayNetworking.registerGlobalReceiver(SpendPoint.TYPE, (payload, context) ->
-				context.server().execute(() -> spend(context.player(), payload.pathId())));
+		PayloadTypeRegistry.playS2C().register(OpenPathInvite.TYPE, OpenPathInvite.CODEC);
+		PayloadTypeRegistry.playC2S().register(InviteDecision.TYPE, InviteDecision.CODEC);
+		PayloadTypeRegistry.playC2S().register(CreativeAddProficiency.TYPE, CreativeAddProficiency.CODEC);
+
+		ServerPlayNetworking.registerGlobalReceiver(InviteDecision.TYPE, (payload, context) ->
+				context.server().execute(() -> handleDecision(context.player(), payload.pathId(), payload.accept())));
+
+		ServerPlayNetworking.registerGlobalReceiver(CreativeAddProficiency.TYPE, (payload, context) ->
+				context.server().execute(() -> handleCreativeAdd(context.player(), payload.pathId())));
 	}
 
-	/**
-	 * 服务端校验：神道存在、熟练度未满 → 熟练度 +{@link PathValues#PROFICIENCY_PER_POINT}。
-	 *
-	 * <p>创造模式不消耗加点（便于测试）；生存模式要求有剩余加点并扣除 1 点。
-	 * 若本次加点使神道首次激活或升阶，会正常发放激活奖励并触发反馈与效果钩子。
-	 */
-	private static void spend(ServerPlayer player, String pathId) {
+	/** 服务端通知客户端打开神道星邀请界面 */
+	public static void sendOpenInvite(ServerPlayer player, PathType type) {
+		if (type != null) {
+			ServerPlayNetworking.send(player, new OpenPathInvite(type.id()));
+		}
+	}
+
+	private static void handleDecision(ServerPlayer player, String pathId, boolean accept) {
 		PathType type = PathType.byId(pathId);
 		if (type == null) {
 			return;
 		}
 		PathData data = PathAttachments.get(player);
-		int before = data.proficiency(type);
-		if (before >= PathType.MAX_PROFICIENCY) {
+		if (!data.canRespondInvite(type)) {
 			return;
 		}
-		boolean creative = player.isCreative();
-		if (!creative && data.points() <= 0) {
+		if (accept) {
+			PathData updated = data.withChosenPath(type);
+			PathAttachments.set(player, updated);
+			PathFeedback.onAwakened(player, type, updated.level(type));
+		} else {
+			PathData updated = data.declineInvite(type);
+			PathAttachments.set(player, updated);
+			PathFeedback.onInviteDeclined(player, type, updated.proficiency(type));
+		}
+	}
+
+	private static void handleCreativeAdd(ServerPlayer player, String pathId) {
+		if (!player.isCreative()) {
 			return;
 		}
-		PathData updated = data.addProficiency(type, PathValues.PROFICIENCY_PER_POINT);
-		if (!creative) {
-			updated = updated.withPoints(updated.points() - 1);
+		PathType type = PathType.byId(pathId);
+		if (type == null) {
+			return;
 		}
-		boolean justActivated = !data.activated(type) && updated.activated(type);
-		if (justActivated) {
-			updated = updated.withPoints(updated.points() + PathValues.ACTIVATION_POINT_REWARD);
-		}
-		PathAttachments.set(player, updated);
-		PathFeedback.onProficiencyChanged(player, type, before, updated.proficiency(type));
+		PathProficiency.gain(player, type, PathValues.CREATIVE_PROFICIENCY_STEP);
 	}
 }
