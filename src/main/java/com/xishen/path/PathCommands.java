@@ -297,7 +297,10 @@ public final class PathCommands {
 				continue;
 			}
 			PathRoute route = fixedRoute != null ? fixedRoute : MobPathSystem.rollWorldRoute(path, mob.getRandom());
-			int tier = explicitTier > 0 ? explicitTier : MobPathSystem.rollRandomTier(mob.getRandom());
+			int tier = explicitTier > 0 ? explicitTier
+					: (MobPathSystem.categoryOf(mob) == MobPathSystem.Category.ENFORCER
+							? MobPathSystem.rollEnforcerTier(mob.getRandom())
+							: MobPathSystem.rollRandomTier(mob.getRandom()));
 			MobPathSystem.grantPath(mob, route, tier);
 			lastSummary = path.zhName() + "神道·" + route.zhName() + " " + PathAttachments.getMobPath(mob).tierLabelZh();
 			affected++;
@@ -361,9 +364,9 @@ public final class PathCommands {
 
 	private static int mobPathStats(CommandContext<CommandSourceStack> context) {
 		ServerLevel level = context.getSource().getLevel();
+		int eTotal = 0, eAwakened = 0;
 		int vTotal = 0, vAwakened = 0;
 		int mTotal = 0, mAwakened = 0;
-		int oTotal = 0, oAwakened = 0;
 		for (Entity entity : level.getAllEntities()) {
 			if (!(entity instanceof Mob mob) || !mob.isAlive()) {
 				continue;
@@ -371,6 +374,12 @@ public final class PathCommands {
 			MobPathSystem.Category cat = MobPathSystem.categoryOf(mob);
 			boolean aw = PathAttachments.hasMobPath(mob);
 			switch (cat) {
+				case ENFORCER -> {
+					eTotal++;
+					if (aw) {
+						eAwakened++;
+					}
+				}
 				case VILLAGER -> {
 					vTotal++;
 					if (aw) {
@@ -383,20 +392,14 @@ public final class PathCommands {
 						mAwakened++;
 					}
 				}
-				case OTHER -> {
-					oTotal++;
-					if (aw) {
-						oAwakened++;
-					}
-				}
 				case INELIGIBLE -> {
 				}
 			}
 		}
 		String msg = String.format(
-				"MobPath stats in %s -> Villagers: %d/%d (target 28%%), HumanoidMonsters: %d/%d (target 12%%), HumanoidGuardians: %d/%d (target 4%%)",
-				level.dimension().location(), vAwakened, vTotal, mAwakened, mTotal, oAwakened, oTotal);
+				"MobPath stats in %s -> Enforcers(IronGolem): %d/%d (target 85%%, T4-8), Villagers: %d/%d (target 28%%), HumanoidMonsters: %d/%d (target 12%%)",
+				level.dimension().location(), eAwakened, eTotal, vAwakened, vTotal, mAwakened, mTotal);
 		context.getSource().sendSuccess(() -> Component.literal(msg), false);
-		return vAwakened + mAwakened + oAwakened;
+		return eAwakened + vAwakened + mAwakened;
 	}
 }

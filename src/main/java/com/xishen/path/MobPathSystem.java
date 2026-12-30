@@ -70,11 +70,14 @@ import java.util.concurrent.ConcurrentHashMap;
  * 原版人形生物随机神道觉醒与实战引擎：
  *
  * <ul>
- *   <li><b>仅限原版人形生物</b>：村民 / 流浪商人（28%） &gt; 人形怪物（僵尸系 / 骷髅系 / 灾厄村民系 / 女巫 / 猪灵系 / 末影人，12%） &gt; 村落人形守卫（铁傀儡，4%）</li>
+ *   <li><b>仅限原版人形生物（对标原著执法官与界域居民体系）</b>：
+ *       铁傀儡·村落执法官（85%，起步 4~8 阶，专属重装执法官秘技与大范围领域） &gt;
+ *       村民 / 流浪商人（28%，1~8 阶） &gt;
+ *       人形怪物（僵尸系 / 骷髅系 / 灾厄村民系 / 女巫 / 猪灵系 / 末影人，12%，1~8 阶）</li>
  *   <li><b>严格排除非人形生物、灰界灾厄与原版 Boss</b>：猪、牛、羊、苦力怕、蜘蛛、史莱姆、恶魂等非人形生物，以及 {@code xishen:*}、{@code #xishen:gray_realm_immune}、
  *       木偶实体、末影龙、凋灵、监守者绝不会觉醒人类神道；随机池排除陈伶彩蛋路径 {@link PathRoute#XI_NIUQU}</li>
  *   <li><b>无重复抽取、轻量存档</b>：首次加载判定后写入 {@code xishen_path_checked} 标签，仅对觉醒个体挂载持久化附件</li>
- *   <li><b>和平安全与村落自卫</b>：觉醒村民与铁傀儡不会主动攻击未挑衅的玩家，遇到附近怪物袭击或受击时会施展神道秘技/四阶领域自卫护村</li>
+ *   <li><b>和平安全与村落执法防卫</b>：觉醒铁傀儡与村民不会主动攻击未挑衅的玩家，遇到敌怪或灰界交汇灾厄会展开执法级秘技与四阶领域守护村落</li>
  *   <li><b>击杀回馈</b>：玩家击败觉醒敌怪可获额外经验与对应神道熟练度，四阶以上播报斩杀提示</li>
  * </ul>
  */
@@ -88,18 +91,19 @@ public final class MobPathSystem {
 	/** 标记实体当前的自定义名称由本系统自动生成，避免覆盖玩家命名牌 */
 	public static final String TAG_AUTO_NAME = "xishen_path_autoname";
 
-	/** 村民与流浪商人觉醒概率（最高） */
+	/** 铁傀儡·村落执法官觉醒概率（对标原著极光城执法官全员神道，最高档且起步 4~8 阶） */
+	public static final double CHANCE_ENFORCER = 0.85D;
+
+	/** 村民与流浪商人觉醒概率（次高） */
 	public static final double CHANCE_VILLAGER = 0.28D;
 
-	/** 原版人形怪物觉醒概率（次之：僵尸/骷髅/灾厄村民/女巫/猪灵/末影人） */
+	/** 原版人形怪物觉醒概率（僵尸/骷髅/灾厄村民/女巫/猪灵/末影人） */
 	public static final double CHANCE_MONSTER = 0.12D;
-
-	/** 其他原版人形守卫（铁傀儡）觉醒概率 */
-	public static final double CHANCE_OTHER = 0.04D;
 
 	private static final ResourceLocation MOD_HEALTH = XishenMod.id("mob_path_health");
 	private static final ResourceLocation MOD_ATTACK = XishenMod.id("mob_path_attack");
 	private static final ResourceLocation MOD_ARMOR = XishenMod.id("mob_path_armor");
+	private static final ResourceLocation MOD_TOUGHNESS = XishenMod.id("mob_path_toughness");
 	private static final ResourceLocation MOD_SPEED = XishenMod.id("mob_path_speed");
 	private static final ResourceLocation MOD_KB_RES = XishenMod.id("mob_path_kb_res");
 
@@ -112,10 +116,13 @@ public final class MobPathSystem {
 	/** 四阶领域脉动冷却：entityUuid -> 可再次展开的 gameTime */
 	private static final Map<UUID, Long> DOMAIN_COOLDOWN = new ConcurrentHashMap<>();
 
+	/** 高阶铁傀儡执法官残血绝境护村冷却 */
+	private static final Map<UUID, Long> LAST_STAND_COOLDOWN = new ConcurrentHashMap<>();
+
 	public enum Category {
+		ENFORCER("执法守卫(铁傀儡)", CHANCE_ENFORCER),
 		VILLAGER("村民/行商", CHANCE_VILLAGER),
 		MONSTER("人形怪物", CHANCE_MONSTER),
-		OTHER("人形守卫", CHANCE_OTHER),
 		INELIGIBLE("非人形/不可觉醒", 0.0D);
 
 		private final String labelZh;
@@ -185,13 +192,13 @@ public final class MobPathSystem {
 		if (!isEligible(entity) || !(entity instanceof Mob mob)) {
 			return Category.INELIGIBLE;
 		}
+		if (isHumanoidGuardian(mob)) {
+			return Category.ENFORCER;
+		}
 		if (isHumanoidVillager(mob)) {
 			return Category.VILLAGER;
 		}
-		if (isHumanoidMonster(mob)) {
-			return Category.MONSTER;
-		}
-		return Category.OTHER;
+		return Category.MONSTER;
 	}
 
 	// =========================================================================
@@ -225,7 +232,7 @@ public final class MobPathSystem {
 
 		PathType path = rollPathFor(mob, random);
 		PathRoute route = rollWorldRoute(path, random);
-		int tier = rollRandomTier(random);
+		int tier = category == Category.ENFORCER ? rollEnforcerTier(random) : rollRandomTier(random);
 		grantPath(mob, route, tier);
 	}
 
@@ -261,6 +268,7 @@ public final class MobPathSystem {
 		}
 		SKILL_COOLDOWN.remove(mob.getUUID());
 		DOMAIN_COOLDOWN.remove(mob.getUUID());
+		LAST_STAND_COOLDOWN.remove(mob.getUUID());
 	}
 
 	/** 按职业/物种亲和度加权随机抽取神道（保留充分跨神道惊喜感） */
@@ -290,9 +298,17 @@ public final class MobPathSystem {
 			}
 			return PathType.ALL[random.nextInt(PathType.COUNT)];
 		}
-		if (mob instanceof AbstractGolem && random.nextDouble() < 0.45D) {
-			PathType[] preferred = {PathType.BING, PathType.LI, PathType.QIAO, PathType.OU};
-			return preferred[random.nextInt(preferred.length)];
+		if (mob instanceof IronGolem) {
+			// 对标原著极光城执法官：75% 主修兵/力/黄/巧/医/卜等强攻或护城神道（兵神道权重最高）
+			if (random.nextDouble() < 0.75D) {
+				PathType[] enforcerPool = {
+						PathType.BING, PathType.BING, PathType.BING,
+						PathType.LI, PathType.LI,
+						PathType.HUANG, PathType.QIAO, PathType.YI, PathType.BU
+				};
+				return enforcerPool[random.nextInt(enforcerPool.length)];
+			}
+			return PathType.ALL[random.nextInt(PathType.COUNT)];
 		}
 		return PathType.ALL[random.nextInt(PathType.COUNT)];
 	}
@@ -301,6 +317,27 @@ public final class MobPathSystem {
 	public static PathRoute rollWorldRoute(PathType path, RandomSource random) {
 		PathRoute rolled = PathRoute.rollFor(path, random, PathRoute.XI_NIUQU);
 		return rolled != null ? rolled : PathRoute.defaultFor(path);
+	}
+
+	/**
+	 * 铁傀儡·执法官阶位权重分布（起步即四阶领域级 4~8 阶）：
+	 * 4阶 30% / 5阶 28% / 6阶 22% / 7阶 14% / 8阶 6%。
+	 */
+	public static int rollEnforcerTier(RandomSource random) {
+		int r = random.nextInt(100);
+		if (r < 30) {
+			return 4;
+		}
+		if (r < 58) {
+			return 5;
+		}
+		if (r < 80) {
+			return 6;
+		}
+		if (r < 94) {
+			return 7;
+		}
+		return 8;
 	}
 
 	/**
@@ -390,6 +427,7 @@ public final class MobPathSystem {
 		removeModifier(mob, Attributes.MAX_HEALTH, MOD_HEALTH);
 		removeModifier(mob, Attributes.ATTACK_DAMAGE, MOD_ATTACK);
 		removeModifier(mob, Attributes.ARMOR, MOD_ARMOR);
+		removeModifier(mob, Attributes.ARMOR_TOUGHNESS, MOD_TOUGHNESS);
 		removeModifier(mob, Attributes.MOVEMENT_SPEED, MOD_SPEED);
 		removeModifier(mob, Attributes.KNOCKBACK_RESISTANCE, MOD_KB_RES);
 	}
@@ -402,11 +440,19 @@ public final class MobPathSystem {
 		}
 		int tier = data.tier();
 		PathType path = route.path();
+		boolean enforcer = mob instanceof IronGolem;
 
-		double hpBonus = tier * 6.0D + (tier >= 4 ? (tier - 3) * 8.0D : 0.0D);
-		double atkBonus = tier * 0.9D + (tier >= 5 ? (tier - 4) * 0.7D : 0.0D);
-		double armorBonus = tier * 1.4D;
-		double speedBonus = Math.min(0.28D, tier * 0.03D);
+		double hpBonus = enforcer
+				? (tier * 22.0D + (tier >= 7 ? (tier - 6) * 26.0D : 0.0D))
+				: (tier * 6.0D + (tier >= 4 ? (tier - 3) * 8.0D : 0.0D));
+		double atkBonus = enforcer
+				? (tier * 1.8D + (tier >= 6 ? (tier - 5) * 1.4D : 0.0D))
+				: (tier * 0.9D + (tier >= 5 ? (tier - 4) * 0.7D : 0.0D));
+		double armorBonus = enforcer ? (tier * 2.2D) : (tier * 1.4D);
+		double toughnessBonus = enforcer ? (tier * 1.0D) : 0.0D;
+		double speedBonus = enforcer
+				? Math.min(0.38D, tier * 0.05D)
+				: Math.min(0.28D, tier * 0.03D);
 		double kbBonus = tier >= 3 ? Math.min(0.75D, (tier - 2) * 0.11D) : 0.0D;
 
 		switch (path) {
@@ -420,11 +466,11 @@ public final class MobPathSystem {
 				armorBonus += 1.0D;
 			}
 			case DAO, CHANG -> {
-				speedBonus = Math.min(0.36D, speedBonus + 0.07D);
+				speedBonus = Math.min(0.40D, speedBonus + 0.07D);
 				atkBonus *= 1.15D;
 			}
 			case XI, YIX -> {
-				speedBonus = Math.min(0.32D, speedBonus + 0.04D);
+				speedBonus = Math.min(0.36D, speedBonus + 0.04D);
 				atkBonus *= 1.10D;
 			}
 			case QIAO, BU, SHU, QING, OU, WU -> armorBonus += 0.8D;
@@ -433,6 +479,9 @@ public final class MobPathSystem {
 		addPermanent(mob, Attributes.MAX_HEALTH, MOD_HEALTH, round1(hpBonus), AttributeModifier.Operation.ADD_VALUE);
 		addPermanent(mob, Attributes.ATTACK_DAMAGE, MOD_ATTACK, round1(atkBonus), AttributeModifier.Operation.ADD_VALUE);
 		addPermanent(mob, Attributes.ARMOR, MOD_ARMOR, round1(armorBonus), AttributeModifier.Operation.ADD_VALUE);
+		if (toughnessBonus > 0.01D) {
+			addPermanent(mob, Attributes.ARMOR_TOUGHNESS, MOD_TOUGHNESS, round1(toughnessBonus), AttributeModifier.Operation.ADD_VALUE);
+		}
 		addPermanent(mob, Attributes.MOVEMENT_SPEED, MOD_SPEED, round2(speedBonus), AttributeModifier.Operation.ADD_MULTIPLIED_BASE);
 		if (kbBonus > 0.01D) {
 			addPermanent(mob, Attributes.KNOCKBACK_RESISTANCE, MOD_KB_RES, round2(kbBonus), AttributeModifier.Operation.ADD_VALUE);
@@ -455,15 +504,18 @@ public final class MobPathSystem {
 		}
 		PathType path = route.path();
 		int tier = data.tier();
+		boolean enforcer = mob instanceof IronGolem;
 		String star = tier >= 7 ? "★" : "";
 		Style badgeStyle = Style.EMPTY
 				.withColor(TextColor.fromRgb(readableBadgeColor(path)))
-				.withBold(tier >= 7);
+				.withBold(enforcer || tier >= 7);
 
-		MutableComponent badge = Component.literal(
-				star + "[" + path.zhName() + "·" + route.zhName() + " " + data.tierLabelZh() + "] ")
-				.withStyle(badgeStyle);
-		MutableComponent fullName = badge.append(mob.getType().getDescription().copy().withStyle(ChatFormatting.WHITE));
+		String prefix = enforcer
+				? star + "【执法 · " + path.zhName() + "·" + route.zhName() + " " + data.tierLabelZh() + "】"
+				: star + "[" + path.zhName() + "·" + route.zhName() + " " + data.tierLabelZh() + "] ";
+		MutableComponent badge = Component.literal(prefix).withStyle(badgeStyle);
+		MutableComponent fullName = badge.append(mob.getType().getDescription().copy().withStyle(
+				enforcer ? ChatFormatting.GOLD : ChatFormatting.WHITE));
 		mob.setCustomName(fullName);
 		mob.setCustomNameVisible(false);
 		mob.addTag(TAG_AUTO_NAME);
@@ -502,6 +554,7 @@ public final class MobPathSystem {
 		if (gameTime % 1200L == 0L) {
 			SKILL_COOLDOWN.entrySet().removeIf(e -> e.getValue() < gameTime - 600L);
 			DOMAIN_COOLDOWN.entrySet().removeIf(e -> e.getValue() < gameTime - 600L);
+			LAST_STAND_COOLDOWN.entrySet().removeIf(e -> e.getValue() < gameTime - 600L);
 		}
 
 		for (Entity entity : level.getAllEntities()) {
@@ -517,10 +570,24 @@ public final class MobPathSystem {
 				continue;
 			}
 			int tier = data.tier();
+			boolean enforcer = mob instanceof IronGolem;
 
 			// 1. 轻度神道灵气粒子（按实体 ID 错峰，低开销且一眼可辨）
-			if (((gameTime / 10L) + mob.getId()) % 3L == 0L) {
+			if (((gameTime / 10L) + mob.getId()) % (enforcer ? 2L : 3L) == 0L) {
 				spawnAmbientAura(level, mob, route.path(), tier);
+			}
+
+			// 1.5 铁傀儡执法官：缓速自修铁躯 + 六阶以上残血触发绝境护村霸体
+			if (enforcer) {
+				if (gameTime % 60L == 0L && mob.getHealth() < mob.getMaxHealth()) {
+					mob.heal(3.0F + tier * 0.5F);
+				}
+				if (tier >= 6
+						&& mob.getHealth() <= mob.getMaxHealth() * 0.28F
+						&& gameTime >= LAST_STAND_COOLDOWN.getOrDefault(mob.getUUID(), 0L)) {
+					triggerEnforcerLastStand(level, mob, route, tier);
+					LAST_STAND_COOLDOWN.put(mob.getUUID(), gameTime + 1800L);
+				}
 			}
 
 			// 2. 解析当前战斗目标（和平生物绝不主动攻击玩家）
@@ -529,16 +596,26 @@ public final class MobPathSystem {
 				continue;
 			}
 
-			// 3. 四阶以上展开精简粒子领域环
+			// 3. 四阶以上展开粒子领域环（铁傀儡执法官展开 9 格全威力执法领域）
 			if (tier >= 4 && gameTime >= DOMAIN_COOLDOWN.getOrDefault(mob.getUUID(), 0L)) {
-				triggerMobDomainPulse(level, mob, route, tier, target);
-				DOMAIN_COOLDOWN.put(mob.getUUID(), gameTime + Math.max(180L, 280L - tier * 10L));
+				if (enforcer) {
+					triggerEnforcerDomainPulse(level, mob, route, tier, target);
+					DOMAIN_COOLDOWN.put(mob.getUUID(), gameTime + Math.max(150L, 230L - tier * 10L));
+				} else {
+					triggerMobDomainPulse(level, mob, route, tier, target);
+					DOMAIN_COOLDOWN.put(mob.getUUID(), gameTime + Math.max(180L, 280L - tier * 10L));
+				}
 			}
 
-			// 4. 施放神道秘技
+			// 4. 施放神道秘技（铁傀儡执法官使用重装加强版执法战技）
 			if (gameTime >= SKILL_COOLDOWN.getOrDefault(mob.getUUID(), 0L)) {
-				triggerMobSecretSkill(level, mob, route, tier, target);
-				SKILL_COOLDOWN.put(mob.getUUID(), gameTime + Math.max(60L, 110L - tier * 5L));
+				if (enforcer) {
+					triggerEnforcerSecretSkill(level, mob, route, tier, target);
+					SKILL_COOLDOWN.put(mob.getUUID(), gameTime + Math.max(45L, 85L - tier * 4L));
+				} else {
+					triggerMobSecretSkill(level, mob, route, tier, target);
+					SKILL_COOLDOWN.put(mob.getUUID(), gameTime + Math.max(60L, 110L - tier * 5L));
+				}
 			}
 		}
 	}
@@ -556,14 +633,15 @@ public final class MobPathSystem {
 		LivingEntity attacker = mob.getLastHurtByMob();
 		if (attacker != null
 				&& mob.tickCount - mob.getLastHurtByMobTimestamp() <= 160
-				&& isValidTarget(mob, attacker, 14.0D)) {
+				&& isValidTarget(mob, attacker, 16.0D)) {
 			return attacker;
 		}
 
-		// 觉醒村民、行商与傀儡会主动施展神道保护自己与村庄免受周围敌怪侵扰（绝不攻击玩家）
+		// 觉醒铁傀儡（18 格大范围巡逻锁敌）与村民/行商（11 格）主动守护村庄对抗敌怪（绝不攻击玩家）
 		if ((mob instanceof AbstractVillager || mob instanceof AbstractGolem)
 				&& (((gameTime / 10L) + mob.getId()) % 2L == 0L)) {
-			AABB box = mob.getBoundingBox().inflate(11.0D, 5.0D, 11.0D);
+			double scanRad = mob instanceof IronGolem ? 18.0D : 11.0D;
+			AABB box = mob.getBoundingBox().inflate(scanRad, 7.0D, scanRad);
 			List<Mob> threats = level.getEntitiesOfClass(Mob.class, box,
 					m -> m != mob && m.isAlive() && m instanceof Enemy && mob.hasLineOfSight(m));
 			Mob nearest = null;
@@ -574,6 +652,9 @@ public final class MobPathSystem {
 					bestDist = d;
 					nearest = threat;
 				}
+			}
+			if (nearest != null && mob instanceof IronGolem) {
+				mob.setTarget(nearest);
 			}
 			return nearest;
 		}
@@ -813,6 +894,227 @@ public final class MobPathSystem {
 		}
 	}
 
+	/**
+	 * 铁傀儡·执法官专属高武重装战技（对标原著极光城执法官队长战力，大范围压制入侵怪物与灰界灾厄）。
+	 */
+	private static void triggerEnforcerSecretSkill(ServerLevel level, Mob mob, PathRoute route, int tier, LivingEntity target) {
+		float heavyDmg = 7.5F + tier * 2.1F;
+		AABB area = mob.getBoundingBox().inflate(9.5D, 4.0D, 9.5D);
+		List<LivingEntity> foes = findHostileTargetsInBox(level, mob, area, target);
+
+		switch (route.path()) {
+			case BING -> {
+				if (route == PathRoute.BING_SHENPAN) {
+					// 【审判庭 · 宗罪裁决】：凌空降下裁决光柱制裁最多 4 名敌怪 + 自叠铁衣护盾
+					mob.setAbsorptionAmount(Math.min(20.0F, mob.getAbsorptionAmount() + 6.0F + tier * 0.8F));
+					int count = 0;
+					for (LivingEntity foe : foes) {
+						for (double y = 0.0; y <= 5.0; y += 0.7) {
+							level.sendParticles(ParticleTypes.END_ROD, foe.getX(), foe.getY() + y, foe.getZ(), 3, 0.25, 0.1, 0.25, 0.02);
+						}
+						foe.addEffect(new MobEffectInstance(MobEffects.GLOWING, 120, 0));
+						foe.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 100, 1));
+						dealMobPathDamage(mob, foe, heavyDmg * 1.15F, true);
+						if (++count >= 4) {
+							break;
+						}
+					}
+					level.playSound(null, mob.blockPosition(), SoundEvents.ANVIL_LAND, SoundSource.NEUTRAL, 0.85F, 1.35F);
+				} else if (route == PathRoute.BING_XIULUO) {
+					// 【扼雷指 · 冥轮血斩】：猩红电弧贯敌 + 巨额嗜血续航
+					for (LivingEntity foe : foes) {
+						dealMobPathDamage(mob, foe, heavyDmg * 1.25F, true);
+						level.sendParticles(ParticleTypes.ELECTRIC_SPARK, foe.getX(), foe.getY() + 1.2, foe.getZ(), 14, 0.45, 0.6, 0.45, 0.1);
+						level.sendParticles(ParticleTypes.CRIMSON_SPORE, foe.getX(), foe.getY() + 1.0, foe.getZ(), 12, 0.5, 0.5, 0.5, 0.06);
+					}
+					mob.heal(10.0F + tier * 1.8F);
+					level.playSound(null, mob.blockPosition(), SoundEvents.LIGHTNING_BOLT_THUNDER, SoundSource.NEUTRAL, 0.7F, 1.4F);
+				} else if (route == PathRoute.BING_ZHIGE) {
+					// 【止戈镇武 · 万兵伏首】：大幅削弱敌群攻击并给全村守军加抗性护盾
+					for (LivingEntity foe : foes) {
+						foe.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 120, 3));
+						foe.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 90, 2));
+						Vec3 push = foe.position().subtract(mob.position()).normalize().scale(1.1D);
+						foe.push(push.x, 0.35D, push.z);
+						dealMobPathDamage(mob, foe, heavyDmg * 0.95F, true);
+					}
+					for (LivingEntity ally : findNearbyAllies(level, mob, 12.0D)) {
+						ally.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 100, 1));
+					}
+					level.sendParticles(ParticleTypes.END_ROD, mob.getX(), mob.getY() + 1.4, mob.getZ(), 28, 3.0, 0.8, 3.0, 0.05);
+					level.playSound(null, mob.blockPosition(), SoundEvents.BELL_RESONATE, SoundSource.NEUTRAL, 0.8F, 1.2F);
+				} else {
+					// 【万御巨手 / 天狼锋丝】：强力疾掠重斩横扫敌群
+					Vec3 dash = target.position().subtract(mob.position()).normalize().scale(0.85D);
+					mob.push(dash.x, 0.18D, dash.z);
+					for (LivingEntity foe : foes) {
+						dealMobPathDamage(mob, foe, heavyDmg * 1.20F, false);
+						foe.addEffect(new MobEffectInstance(MobEffects.GLOWING, 100, 0));
+						level.sendParticles(ParticleTypes.SWEEP_ATTACK, foe.getX(), foe.getY() + 1.1, foe.getZ(), 3, 0.3, 0.3, 0.3, 0.0);
+					}
+					level.playSound(null, mob.blockPosition(), SoundEvents.PLAYER_ATTACK_SWEEP, SoundSource.NEUTRAL, 1.0F, 0.8F);
+				}
+			}
+			case LI -> {
+				// 【撼岳神拳 · 山岳崩裂】：无损方块重锤震地，将 9.5 格内全部敌怪掀飞至高空
+				for (LivingEntity foe : foes) {
+					Vec3 blast = foe.position().subtract(mob.position()).normalize().scale(1.05D);
+					foe.push(blast.x, 0.82D, blast.z);
+					dealMobPathDamage(mob, foe, heavyDmg * 1.28F, false);
+				}
+				level.sendParticles(ParticleTypes.EXPLOSION_EMITTER, mob.getX(), mob.getY() + 0.6, mob.getZ(), 1, 0, 0, 0, 0);
+				level.playSound(null, mob.blockPosition(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.NEUTRAL, 0.9F, 0.95F);
+			}
+			case HUANG -> {
+				if (route == PathRoute.HUANG_TIANSI) {
+					// 【九霄神雷】：同时劈落最多 3 道无火视觉神雷震杀敌群
+					int bolts = 0;
+					for (LivingEntity foe : foes) {
+						LightningBolt bolt = EntityType.LIGHTNING_BOLT.create(level);
+						if (bolt != null) {
+							bolt.moveTo(foe.getX(), foe.getY(), foe.getZ());
+							bolt.setVisualOnly(true);
+							level.addFreshEntity(bolt);
+						}
+						dealMobPathDamage(mob, foe, heavyDmg * 1.20F, true);
+						foe.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 60, 2));
+						if (++bolts >= 3) {
+							break;
+						}
+					}
+				} else {
+					// 【厚土不灭】：全村护盾 + 震退敌群
+					mob.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 100, 1));
+					mob.setAbsorptionAmount(Math.min(20.0F, mob.getAbsorptionAmount() + 8.0F));
+					for (LivingEntity ally : findNearbyAllies(level, mob, 12.0D)) {
+						ally.heal(6.0F);
+						ally.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 80, 1));
+					}
+					for (LivingEntity foe : foes) {
+						Vec3 knock = foe.position().subtract(mob.position()).normalize().scale(1.15D);
+						foe.push(knock.x, 0.45D, knock.z);
+						dealMobPathDamage(mob, foe, heavyDmg, false);
+					}
+					level.sendParticles(ParticleTypes.HAPPY_VILLAGER, mob.getX(), mob.getY() + 1.0, mob.getZ(), 24, 2.5, 0.8, 2.5, 0.05);
+				}
+			}
+			case QIAO -> {
+				if (route == PathRoute.QIAO_HUOSHEN) {
+					// 【百工火域 · 五连爆裂机弩】：专为防空拦截骨鹰与电光飞鱼
+					Vec3 origin = mob.getEyePosition();
+					Vec3 baseDir = target.getEyePosition().subtract(origin).normalize();
+					for (int i = -2; i <= 2; i++) {
+						double yaw = i * 0.08D;
+						double dx = baseDir.x * Math.cos(yaw) - baseDir.z * Math.sin(yaw);
+						double dz = baseDir.x * Math.sin(yaw) + baseDir.z * Math.cos(yaw);
+						Arrow arrow = new Arrow(level, mob, new ItemStack(Items.ARROW), null);
+						arrow.setPos(origin.x, origin.y, origin.z);
+						arrow.shoot(dx, baseDir.y, dz, 2.7F, 1.0F);
+						arrow.setBaseDamage(4.5D + tier * 0.85D);
+						arrow.igniteForSeconds(4.0F);
+						arrow.pickup = AbstractArrow.Pickup.DISALLOWED;
+						level.addFreshEntity(arrow);
+					}
+					level.playSound(null, mob.blockPosition(), SoundEvents.CROSSBOW_SHOOT, SoundSource.NEUTRAL, 1.0F, 0.9F);
+				} else {
+					// 【缝合铁壁】：强力修补铁躯 + 护盾 + 钢丝震荡
+					mob.heal(16.0F + tier * 1.5F);
+					mob.setAbsorptionAmount(Math.min(24.0F, mob.getAbsorptionAmount() + 10.0F));
+					for (LivingEntity foe : foes) {
+						foe.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 80, 2));
+						dealMobPathDamage(mob, foe, heavyDmg, true);
+					}
+					level.playSound(null, mob.blockPosition(), SoundEvents.IRON_GOLEM_REPAIR, SoundSource.NEUTRAL, 1.0F, 1.0F);
+				}
+			}
+			case YI -> {
+				// 【弥留/针语/血屠】重装执法医护：高额群奶全村与玩家，血屠额外重创敌群
+				float healAmt = 10.0F + tier * 1.4F;
+				mob.heal(healAmt);
+				for (LivingEntity ally : findNearbyAllies(level, mob, 12.0D)) {
+					ally.heal(healAmt);
+					ally.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 100, 1));
+					ally.removeEffect(MobEffects.POISON);
+					ally.removeEffect(MobEffects.WITHER);
+					level.sendParticles(ParticleTypes.HEART, ally.getX(), ally.getY() + ally.getBbHeight() + 0.3, ally.getZ(), 5, 0.4, 0.3, 0.4, 0.02);
+				}
+				if (route == PathRoute.YI_XUETU || route == PathRoute.YI_ZHENYU) {
+					for (LivingEntity foe : foes) {
+						dealMobPathDamage(mob, foe, heavyDmg * (route == PathRoute.YI_XUETU ? 1.25F : 0.95F), true);
+					}
+				}
+			}
+			default -> {
+				// 其余神道执法官：双倍范围与威力的强化秘技
+				triggerMobSecretSkill(level, mob, route, tier, target);
+				for (LivingEntity foe : foes) {
+					if (foe != target) {
+						dealMobPathDamage(mob, foe, heavyDmg * 0.75F, true);
+					}
+				}
+			}
+		}
+	}
+
+	/** 铁傀儡·执法官 9 格全威力四阶领域展开 */
+	private static void triggerEnforcerDomainPulse(ServerLevel level, Mob mob, PathRoute route, int tier, LivingEntity primaryTarget) {
+		double radius = tier >= 7 ? 10.5D : 9.0D;
+		ParticleOptions ringParticle = particleForPath(route.path());
+		int points = 40;
+		for (int i = 0; i < points; i++) {
+			double angle = (Math.PI * 2.0D * i) / points;
+			double px = mob.getX() + Math.cos(angle) * radius;
+			double pz = mob.getZ() + Math.sin(angle) * radius;
+			level.sendParticles(ringParticle, px, mob.getY() + 0.3D, pz, 1, 0.04, 0.15, 0.04, 0.01);
+		}
+		level.sendParticles(ParticleTypes.END_ROD, mob.getX(), mob.getY() + 2.0D, mob.getZ(), 18, 0.7, 1.0, 0.7, 0.12);
+		level.playSound(null, mob.blockPosition(), SoundEvents.BEACON_ACTIVATE, SoundSource.NEUTRAL, 0.85F, 1.2F);
+
+		AABB area = mob.getBoundingBox().inflate(radius, 4.0D, radius);
+		PathRoute.DomainStyle domain = route.domainStyle();
+
+		if (domain == PathRoute.DomainStyle.LINGERING_REALM) {
+			float heal = 12.0F + tier * 1.5F;
+			mob.heal(heal);
+			mob.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 120, 1));
+			for (LivingEntity ally : findNearbyAllies(level, mob, radius)) {
+				ally.heal(heal);
+				ally.addEffect(new MobEffectInstance(MobEffects.REGENERATION, 120, 1));
+				ally.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 120, 1));
+				ally.removeEffect(MobEffects.POISON);
+				ally.removeEffect(MobEffects.WITHER);
+			}
+			return;
+		}
+
+		float domainDmg = 6.0F + (tier - 3) * 2.0F;
+		for (LivingEntity foe : findHostileTargetsInBox(level, mob, area, primaryTarget)) {
+			foe.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 80, 2));
+			foe.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 80, 1));
+			if (domain == PathRoute.DomainStyle.MAOHUA_TIME_GAP || domain == PathRoute.DomainStyle.QUNCHANG_FREEZE) {
+				foe.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 70, 6));
+				foe.setDeltaMovement(0.0, Math.min(0.0, foe.getDeltaMovement().y), 0.0);
+			}
+			dealMobPathDamage(mob, foe, domainDmg, true);
+		}
+	}
+
+	/** 六阶及以上铁傀儡执法官残血绝境霸体：自救回血 + 震开围攻敌群 */
+	private static void triggerEnforcerLastStand(ServerLevel level, Mob mob, PathRoute route, int tier) {
+		mob.heal(mob.getMaxHealth() * 0.25F);
+		mob.setAbsorptionAmount(Math.max(mob.getAbsorptionAmount(), 18.0F + tier * 2.0F));
+		mob.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 140, 2));
+		mob.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 140, 1));
+		level.sendParticles(ParticleTypes.TOTEM_OF_UNDYING, mob.getX(), mob.getY() + 1.6, mob.getZ(), 36, 1.0, 1.2, 1.0, 0.25);
+		level.playSound(null, mob.blockPosition(), SoundEvents.TOTEM_USE, SoundSource.NEUTRAL, 0.9F, 0.9F);
+		AABB area = mob.getBoundingBox().inflate(8.0D, 3.0D, 8.0D);
+		for (LivingEntity foe : findHostileTargetsInBox(level, mob, area, mob.getTarget())) {
+			Vec3 push = foe.position().subtract(mob.position()).normalize().scale(1.3D);
+			foe.push(push.x, 0.5D, push.z);
+			dealMobPathDamage(mob, foe, 8.0F + tier * 1.5F, true);
+		}
+	}
+
 	/** 四阶及以上觉醒生物的精简粒子领域脉动 */
 	private static void triggerMobDomainPulse(ServerLevel level, Mob mob, PathRoute route, int tier, LivingEntity primaryTarget) {
 		double radius = tier >= 7 ? 7.0D : 5.5D;
@@ -946,6 +1248,7 @@ public final class MobPathSystem {
 	private static void onAfterDeath(LivingEntity entity, DamageSource source) {
 		SKILL_COOLDOWN.remove(entity.getUUID());
 		DOMAIN_COOLDOWN.remove(entity.getUUID());
+		LAST_STAND_COOLDOWN.remove(entity.getUUID());
 
 		if (!(entity instanceof Mob mob) || !(mob instanceof Enemy)) {
 			return;
