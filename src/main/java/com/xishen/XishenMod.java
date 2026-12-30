@@ -3,6 +3,7 @@ package com.xishen;
 import com.xishen.block.XishenBlocks;
 import com.xishen.entity.XishenEntities;
 import com.xishen.item.XishenItems;
+import com.xishen.path.MobPathSystem;
 import com.xishen.path.PathAttachments;
 import com.xishen.path.PathCombatHandler;
 import com.xishen.path.PathDomainManager;
@@ -67,6 +68,7 @@ public class XishenMod implements ModInitializer {
 		PathProficiency.register();
 		PathCombatHandler.register();
 		PathDomainManager.register();
+		MobPathSystem.register();
 
 		// 注册 /xishen 指令（regions 列表、tp 传送到区域正中心）
 		GrayRealmCommands.register();

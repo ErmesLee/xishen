@@ -63,7 +63,7 @@ public final class GrayRealmTicker {
 		if (entity instanceof Player player) {
 			return PathAttachments.get(player).chosenLevel() >= 6;
 		}
-		return false;
+		return PathAttachments.getMobPath(entity).tier() >= 6;
 	}
 
 	public static int erosionReductionForLevel(int chosenLevel) {

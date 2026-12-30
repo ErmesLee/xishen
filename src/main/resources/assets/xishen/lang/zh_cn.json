@@ -269,5 +269,6 @@
   "item.xishen.vain_stitched_behemoth_spawn_egg": "八阶缝合画皮兽刷怪蛋",
   "entity.xishen.blackfire_lizard": "灰界黑火巨蜥",
   "item.xishen.blackfire_lizard_spawn_egg": "灰界黑火巨蜥刷怪蛋",
-  "item.xishen.opera_robe": "戏袍"
+  "item.xishen.opera_robe": "戏袍",
+  "message.xishen.mob_path.slain": "斩落觉醒敌手【%s·%s %s】！领悟对应神道熟练度 +%s"
 }

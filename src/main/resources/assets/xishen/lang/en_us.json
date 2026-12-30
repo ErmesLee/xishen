@@ -269,5 +269,6 @@
   "item.xishen.vain_stitched_behemoth_spawn_egg": "Vain Stitched Behemoth Spawn Egg",
   "entity.xishen.blackfire_lizard": "Gray Blackfire Lizard",
   "item.xishen.blackfire_lizard_spawn_egg": "Gray Blackfire Lizard Spawn Egg",
-  "item.xishen.opera_robe": "Opera Robe"
+  "item.xishen.opera_robe": "Opera Robe",
+  "message.xishen.mob_path.slain": "Defeated awakened foe [%s · %s %s]! Gained +%s Path proficiency"
 }

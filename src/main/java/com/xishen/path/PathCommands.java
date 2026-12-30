@@ -10,23 +10,33 @@ import com.mojang.brigadier.suggestion.SuggestionProvider;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.commands.arguments.EntityArgument;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Mob;
 
+import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collection;
 import java.util.List;
 
 /**
  * 神道调试指令（{@code /xishen path ...}）：
  *
  * <pre>
- * /xishen path info                       查看当前主修神道、细分路径、待响应邀请与 14 条熟练度
- * /xishen path routes &lt;神道&gt;             列出该神道下的全部原著细分路径与稀有度
- * /xishen path prof &lt;神道&gt; &lt;数量&gt;       给指定神道增加熟练度（满 100 随机抽路径触发神道星邀请）
- * /xishen path invite &lt;神道&gt;             随机抽取路径并直接触发「神道星邀请」界面
- * /xishen path choose &lt;神道&gt; [路径ID]    直接绑定指定神道（可选精确路径，留空则随机抽取）
- * /xishen path level &lt;1-9&gt;               将当前主修神道一键设为指定阶位（方便测试各阶高武效果）
- * /xishen path reset                      全部清零并重算被动效果
+ * /xishen path info                                  查看当前主修神道、细分路径、待响应邀请与 14 条熟练度
+ * /xishen path routes &lt;神道&gt;                        列出该神道下的全部原著细分路径与稀有度
+ * /xishen path prof &lt;神道&gt; &lt;数量&gt;                  给指定神道增加熟练度（满 100 随机抽路径触发神道星邀请）
+ * /xishen path invite &lt;神道&gt;                        随机抽取路径并直接触发「神道星邀请」界面
+ * /xishen path choose &lt;神道&gt; [路径ID]               直接绑定指定神道（可选精确路径，留空则随机抽取）
+ * /xishen path level &lt;1-9&gt;                          将当前主修神道一键设为指定阶位（方便测试各阶高武效果）
+ * /xishen path reset                                 全部清零并重算被动效果
+ * /xishen path mob grant &lt;目标&gt; &lt;神道&gt; [路径|random] [1-9]   为原版生物赋予指定神道路径与阶位
+ * /xishen path mob inspect &lt;目标&gt;                   查看指定生物的神道觉醒详情
+ * /xishen path mob clear &lt;目标&gt;                     清除指定生物的神道觉醒与自动头衔
+ * /xishen path mob stats                             统计当前维度内各类原版生物的神道觉醒比例
  * </pre>
  */
 public final class PathCommands {
@@ -47,6 +57,26 @@ public final class PathCommands {
 		} catch (IllegalArgumentException ignored) {
 		}
 		return SharedSuggestionProvider.suggest(Arrays.stream(PathRoute.ALL).map(PathRoute::id).toList(), builder);
+	};
+
+	private static final SuggestionProvider<CommandSourceStack> MOB_ROUTE_SUGGESTIONS = (context, builder) -> {
+		List<String> suggestions = new ArrayList<>();
+		suggestions.add("random");
+		try {
+			String pathId = StringArgumentType.getString(context, "path");
+			PathType pt = PathType.byId(pathId);
+			if (pt != null) {
+				for (PathRoute r : PathRoute.routesFor(pt)) {
+					suggestions.add(r.id());
+				}
+				return SharedSuggestionProvider.suggest(suggestions, builder);
+			}
+		} catch (IllegalArgumentException ignored) {
+		}
+		for (PathRoute r : PathRoute.ALL) {
+			suggestions.add(r.id());
+		}
+		return SharedSuggestionProvider.suggest(suggestions, builder);
 	};
 
 	public static LiteralArgumentBuilder<CommandSourceStack> branch() {
@@ -75,7 +105,28 @@ public final class PathCommands {
 				.then(Commands.literal("level")
 						.then(Commands.argument("lv", IntegerArgumentType.integer(1, PathType.MAX_LEVEL))
 								.executes(PathCommands::setLevel)))
-				.then(Commands.literal("reset").executes(PathCommands::reset));
+				.then(Commands.literal("reset").executes(PathCommands::reset))
+				.then(Commands.literal("mob")
+						.then(Commands.literal("grant")
+								.then(Commands.argument("targets", EntityArgument.entities())
+										.then(Commands.argument("path", StringArgumentType.word())
+												.suggests(PATH_SUGGESTIONS)
+												.executes(ctx -> grantMobPath(ctx, "random", 0))
+												.then(Commands.argument("route", StringArgumentType.word())
+														.suggests(MOB_ROUTE_SUGGESTIONS)
+														.executes(ctx -> grantMobPath(ctx, StringArgumentType.getString(ctx, "route"), 0))
+														.then(Commands.argument("tier", IntegerArgumentType.integer(1, MobPathData.MAX_TIER))
+																.executes(ctx -> grantMobPath(ctx,
+																		StringArgumentType.getString(ctx, "route"),
+																		IntegerArgumentType.getInteger(ctx, "tier"))))))))
+						.then(Commands.literal("inspect")
+								.then(Commands.argument("target", EntityArgument.entity())
+										.executes(PathCommands::inspectMobPath)))
+						.then(Commands.literal("clear")
+								.then(Commands.argument("targets", EntityArgument.entities())
+										.executes(PathCommands::clearMobPath)))
+						.then(Commands.literal("stats")
+								.executes(PathCommands::mobPathStats)));
 	}
 
 	private static int info(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
@@ -217,5 +268,135 @@ public final class PathCommands {
 		PathSkillSystem.syncCooldowns(player);
 		context.getSource().sendSuccess(() -> Component.literal("Paths reset"), false);
 		return 1;
+	}
+
+	private static int grantMobPath(CommandContext<CommandSourceStack> context, String routeArg, int explicitTier)
+			throws CommandSyntaxException {
+		Collection<? extends Entity> targets = EntityArgument.getEntities(context, "targets");
+		String pathId = StringArgumentType.getString(context, "path");
+		PathType path = PathType.byId(pathId);
+		if (path == null) {
+			context.getSource().sendFailure(Component.literal("Unknown path: " + pathId));
+			return 0;
+		}
+		PathRoute fixedRoute = null;
+		if (routeArg != null && !routeArg.isEmpty() && !"random".equalsIgnoreCase(routeArg)) {
+			fixedRoute = PathRoute.byId(routeArg);
+			if (fixedRoute == null || fixedRoute.path() != path) {
+				context.getSource().sendFailure(Component.literal("Unknown route '" + routeArg + "' for path " + pathId));
+				return 0;
+			}
+		}
+
+		int affected = 0;
+		int skipped = 0;
+		String lastSummary = "";
+		for (Entity entity : targets) {
+			if (!(entity instanceof Mob mob) || !MobPathSystem.isEligible(mob)) {
+				skipped++;
+				continue;
+			}
+			PathRoute route = fixedRoute != null ? fixedRoute : MobPathSystem.rollWorldRoute(path, mob.getRandom());
+			int tier = explicitTier > 0 ? explicitTier : MobPathSystem.rollRandomTier(mob.getRandom());
+			MobPathSystem.grantPath(mob, route, tier);
+			lastSummary = path.zhName() + "神道·" + route.zhName() + " " + PathAttachments.getMobPath(mob).tierLabelZh();
+			affected++;
+		}
+		if (affected == 0) {
+			context.getSource().sendFailure(Component.literal(
+					"No eligible vanilla mobs matched (skipped " + skipped + "; Gray Realm calamities, bosses and players cannot receive mob paths)."));
+			return 0;
+		}
+		int finalAffected = affected;
+		String summary = lastSummary;
+		context.getSource().sendSuccess(() -> Component.literal(
+				"Granted mob path to " + finalAffected + " mob(s)"
+						+ (finalAffected == 1 ? " -> " + summary : " (" + path.zhName() + "神道)")), false);
+		return affected;
+	}
+
+	private static int inspectMobPath(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+		Entity target = EntityArgument.getEntity(context, "target");
+		MobPathSystem.Category category = MobPathSystem.categoryOf(target);
+		if (!(target instanceof Mob mob)) {
+			context.getSource().sendSuccess(() -> Component.literal(
+					target.getType().getDescription().getString() + " -> not a Mob (category=" + category.labelZh() + ")"), false);
+			return 0;
+		}
+		MobPathData data = PathAttachments.getMobPath(mob);
+		boolean checked = mob.getTags().contains(MobPathSystem.TAG_CHECKED);
+		if (!data.isAwakened() || data.route() == null) {
+			String msg = mob.getType().getDescription().getString()
+					+ " [category=" + category.labelZh()
+					+ ", chance=" + Math.round(category.chance() * 100.0D) + "%"
+					+ ", checked=" + checked
+					+ ", status=未觉醒]";
+			context.getSource().sendSuccess(() -> Component.literal(msg), false);
+			return 0;
+		}
+		PathRoute route = data.route();
+		String msg = mob.getName().getString()
+				+ " | category=" + category.labelZh()
+				+ " | path=" + route.path().id() + "/" + route.id()
+				+ " (" + route.path().zhName() + "·" + route.zhName() + " " + data.tierLabelZh() + ")"
+				+ " | HP=" + Math.round(mob.getHealth()) + "/" + Math.round(mob.getMaxHealth())
+				+ " | skill=【" + route.skillName(data.tier()) + "】";
+		context.getSource().sendSuccess(() -> Component.literal(msg), false);
+		return data.tier();
+	}
+
+	private static int clearMobPath(CommandContext<CommandSourceStack> context) throws CommandSyntaxException {
+		Collection<? extends Entity> targets = EntityArgument.getEntities(context, "targets");
+		int cleared = 0;
+		for (Entity entity : targets) {
+			if (entity instanceof Mob mob && PathAttachments.hasMobPath(mob)) {
+				MobPathSystem.clearPath(mob);
+				cleared++;
+			}
+		}
+		int finalCleared = cleared;
+		context.getSource().sendSuccess(() -> Component.literal("Cleared mob path from " + finalCleared + " mob(s)"), false);
+		return cleared;
+	}
+
+	private static int mobPathStats(CommandContext<CommandSourceStack> context) {
+		ServerLevel level = context.getSource().getLevel();
+		int vTotal = 0, vAwakened = 0;
+		int mTotal = 0, mAwakened = 0;
+		int oTotal = 0, oAwakened = 0;
+		for (Entity entity : level.getAllEntities()) {
+			if (!(entity instanceof Mob mob) || !mob.isAlive()) {
+				continue;
+			}
+			MobPathSystem.Category cat = MobPathSystem.categoryOf(mob);
+			boolean aw = PathAttachments.hasMobPath(mob);
+			switch (cat) {
+				case VILLAGER -> {
+					vTotal++;
+					if (aw) {
+						vAwakened++;
+					}
+				}
+				case MONSTER -> {
+					mTotal++;
+					if (aw) {
+						mAwakened++;
+					}
+				}
+				case OTHER -> {
+					oTotal++;
+					if (aw) {
+						oAwakened++;
+					}
+				}
+				case INELIGIBLE -> {
+				}
+			}
+		}
+		String msg = String.format(
+				"MobPath stats in %s -> Villagers: %d/%d (target 28%%), Monsters: %d/%d (target 12%%), Other: %d/%d (target 4%%)",
+				level.dimension().location(), vAwakened, vTotal, mAwakened, mTotal, oAwakened, oTotal);
+		context.getSource().sendSuccess(() -> Component.literal(msg), false);
+		return vAwakened + mAwakened + oAwakened;
 	}
 }
