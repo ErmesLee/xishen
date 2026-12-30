@@ -3,7 +3,8 @@
 	"package": "com.xishen.client.mixin",
 	"compatibilityLevel": "JAVA_21",
 	"client": [
-		"XishenClientMixin"
+		"XishenClientMixin",
+		"BossHealthOverlayMixin"
 	],
 	"injectors": {
 		"defaultRequire": 1
