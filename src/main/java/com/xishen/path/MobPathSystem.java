@@ -37,6 +37,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.animal.AbstractGolem;
+import net.minecraft.world.entity.animal.IronGolem;
 import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
 import net.minecraft.world.entity.boss.wither.WitherBoss;
 import net.minecraft.world.entity.monster.AbstractIllager;
@@ -45,6 +46,7 @@ import net.minecraft.world.entity.monster.EnderMan;
 import net.minecraft.world.entity.monster.Enemy;
 import net.minecraft.world.entity.monster.Witch;
 import net.minecraft.world.entity.monster.Zombie;
+import net.minecraft.world.entity.monster.piglin.AbstractPiglin;
 import net.minecraft.world.entity.monster.piglin.PiglinBrute;
 import net.minecraft.world.entity.monster.warden.Warden;
 import net.minecraft.world.entity.npc.AbstractVillager;
@@ -65,14 +67,14 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * 原版生物随机神道觉醒与实战引擎：
+ * 原版人形生物随机神道觉醒与实战引擎：
  *
  * <ul>
- *   <li><b>分级概率体系</b>：村民 / 流浪商人（28%） &gt; 原版怪物（12%） &gt; 其他原版生物（4%）</li>
- *   <li><b>严格隔离灰界灾厄与原版 Boss</b>：绝不给 {@code xishen:*}、{@code #xishen:gray_realm_immune}、
- *       木偶实体、末影龙、凋灵、监守者随机赋予人类神道；随机池排除陈伶彩蛋路径 {@link PathRoute#XI_NIUQU}</li>
+ *   <li><b>仅限原版人形生物</b>：村民 / 流浪商人（28%） &gt; 人形怪物（僵尸系 / 骷髅系 / 灾厄村民系 / 女巫 / 猪灵系 / 末影人，12%） &gt; 村落人形守卫（铁傀儡，4%）</li>
+ *   <li><b>严格排除非人形生物、灰界灾厄与原版 Boss</b>：猪、牛、羊、苦力怕、蜘蛛、史莱姆、恶魂等非人形生物，以及 {@code xishen:*}、{@code #xishen:gray_realm_immune}、
+ *       木偶实体、末影龙、凋灵、监守者绝不会觉醒人类神道；随机池排除陈伶彩蛋路径 {@link PathRoute#XI_NIUQU}</li>
  *   <li><b>无重复抽取、轻量存档</b>：首次加载判定后写入 {@code xishen_path_checked} 标签，仅对觉醒个体挂载持久化附件</li>
- *   <li><b>和平安全与村落自卫</b>：觉醒村民与友好生物不会主动攻击未挑衅的玩家，遇到附近怪物袭击或受击时会施展神道秘技/四阶领域自卫护村</li>
+ *   <li><b>和平安全与村落自卫</b>：觉醒村民与铁傀儡不会主动攻击未挑衅的玩家，遇到附近怪物袭击或受击时会施展神道秘技/四阶领域自卫护村</li>
  *   <li><b>击杀回馈</b>：玩家击败觉醒敌怪可获额外经验与对应神道熟练度，四阶以上播报斩杀提示</li>
  * </ul>
  */
@@ -89,10 +91,10 @@ public final class MobPathSystem {
 	/** 村民与流浪商人觉醒概率（最高） */
 	public static final double CHANCE_VILLAGER = 0.28D;
 
-	/** 原版敌对怪物觉醒概率（次之） */
+	/** 原版人形怪物觉醒概率（次之：僵尸/骷髅/灾厄村民/女巫/猪灵/末影人） */
 	public static final double CHANCE_MONSTER = 0.12D;
 
-	/** 其他原版生物（动物、傀儡、水生/飞行生物等）觉醒概率 */
+	/** 其他原版人形守卫（铁傀儡）觉醒概率 */
 	public static final double CHANCE_OTHER = 0.04D;
 
 	private static final ResourceLocation MOD_HEALTH = XishenMod.id("mob_path_health");
@@ -112,9 +114,9 @@ public final class MobPathSystem {
 
 	public enum Category {
 		VILLAGER("村民/行商", CHANCE_VILLAGER),
-		MONSTER("原版怪物", CHANCE_MONSTER),
-		OTHER("其他生物", CHANCE_OTHER),
-		INELIGIBLE("不可觉醒", 0.0D);
+		MONSTER("人形怪物", CHANCE_MONSTER),
+		OTHER("人形守卫", CHANCE_OTHER),
+		INELIGIBLE("非人形/不可觉醒", 0.0D);
 
 		private final String labelZh;
 		private final double chance;
@@ -140,7 +142,7 @@ public final class MobPathSystem {
 		ServerLivingEntityEvents.AFTER_DEATH.register(MobPathSystem::onAfterDeath);
 	}
 
-	/** 判定实体是否属于允许随机觉醒神道的原版生物 */
+	/** 判定实体是否属于允许随机觉醒神道的原版人形生物（排除猪/牛/苦力怕/蜘蛛等非人形、灰界灾厄与原版 Boss） */
 	public static boolean isEligible(Entity entity) {
 		if (!(entity instanceof Mob mob)) {
 			return false;
@@ -155,18 +157,38 @@ public final class MobPathSystem {
 		if (XishenMod.MOD_ID.equals(typeKey.getNamespace())) {
 			return false;
 		}
-		return !mob.getType().is(GrayRealmTicker.GRAY_IMMUNE);
+		if (mob.getType().is(GrayRealmTicker.GRAY_IMMUNE)) {
+			return false;
+		}
+		return isHumanoidVillager(mob) || isHumanoidMonster(mob) || isHumanoidGuardian(mob);
 	}
 
-	/** 归类原版生物的觉醒概率档位 */
+	private static boolean isHumanoidVillager(Mob mob) {
+		return mob instanceof AbstractVillager;
+	}
+
+	private static boolean isHumanoidMonster(Mob mob) {
+		return mob instanceof Zombie
+				|| mob instanceof AbstractSkeleton
+				|| mob instanceof AbstractIllager
+				|| mob instanceof Witch
+				|| mob instanceof AbstractPiglin
+				|| mob instanceof EnderMan;
+	}
+
+	private static boolean isHumanoidGuardian(Mob mob) {
+		return mob instanceof IronGolem;
+	}
+
+	/** 归类原版人形生物的觉醒概率档位 */
 	public static Category categoryOf(Entity entity) {
-		if (!isEligible(entity)) {
+		if (!isEligible(entity) || !(entity instanceof Mob mob)) {
 			return Category.INELIGIBLE;
 		}
-		if (entity instanceof AbstractVillager) {
+		if (isHumanoidVillager(mob)) {
 			return Category.VILLAGER;
 		}
-		if (entity instanceof Enemy) {
+		if (isHumanoidMonster(mob)) {
 			return Category.MONSTER;
 		}
 		return Category.OTHER;

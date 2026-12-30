@@ -304,7 +304,7 @@ public final class PathCommands {
 		}
 		if (affected == 0) {
 			context.getSource().sendFailure(Component.literal(
-					"No eligible vanilla mobs matched (skipped " + skipped + "; Gray Realm calamities, bosses and players cannot receive mob paths)."));
+					"No eligible humanoid mobs matched (skipped " + skipped + "; only vanilla humanoids like villagers/zombies/skeletons/illagers/witches/piglins/endermen/iron golems can awaken Paths)."));
 			return 0;
 		}
 		int finalAffected = affected;
@@ -394,7 +394,7 @@ public final class PathCommands {
 			}
 		}
 		String msg = String.format(
-				"MobPath stats in %s -> Villagers: %d/%d (target 28%%), Monsters: %d/%d (target 12%%), Other: %d/%d (target 4%%)",
+				"MobPath stats in %s -> Villagers: %d/%d (target 28%%), HumanoidMonsters: %d/%d (target 12%%), HumanoidGuardians: %d/%d (target 4%%)",
 				level.dimension().location(), vAwakened, vTotal, mAwakened, mTotal, oAwakened, oTotal);
 		context.getSource().sendSuccess(() -> Component.literal(msg), false);
 		return vAwakened + mAwakened + oAwakened;
