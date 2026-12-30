@@ -162,6 +162,89 @@ public class GrayRealmChunkGenerator extends ChunkGenerator {
 				}
 			}
 		}
+
+		// 4) 若本区块与高空「风暴孤岛」（思灾领地）相交，雕琢浮空岛体与古老古堡断柱阵
+		generateStormIsleIfIntersecting(chunk, layout, startX, startZ);
+	}
+
+	private static void generateStormIsleIfIntersecting(ChunkAccess chunk, GrayRealmLayout layout, int startX, int startZ) {
+		GrayRealmLayout.PlacedRegion isle = layout.stormIsle();
+		if (isle == null) {
+			return;
+		}
+		double cx = isle.centerX();
+		double cz = isle.centerZ();
+		double rad = isle.radius();
+		double maxSpan = rad + 16.0;
+		if (startX + 15 < cx - maxSpan || startX > cx + maxSpan || startZ + 15 < cz - maxSpan || startZ > cz + maxSpan) {
+			return;
+		}
+
+		int baseY = GrayRealmLayout.STORM_ISLE_Y;
+		long seed = layout.noiseSeed() ^ 0x5708_151E_CAFE_BABEL;
+		BlockState grayStone = XishenBlocks.GRAY_STONE.defaultBlockState();
+		BlockState grayDirt = XishenBlocks.GRAY_DIRT.defaultBlockState();
+		BlockState grayGrass = XishenBlocks.GRAY_GRASS_BLOCK.defaultBlockState();
+		BlockState grayBrick = XishenBlocks.GRAY_STONE_BRICKS.defaultBlockState();
+		BlockState deepslate = Blocks.DEEPSLATE.defaultBlockState();
+		BlockState obsidian = Blocks.CRYING_OBSIDIAN.defaultBlockState();
+		BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+
+		for (int lz = 0; lz < 16; lz++) {
+			int wz = startZ + lz;
+			for (int lx = 0; lx < 16; lx++) {
+				int wx = startX + lx;
+				double dx = wx - cx;
+				double dz = wz - cz;
+				double dist = Math.hypot(dx, dz);
+				double edgeNoise = GrayRealmNoise.fbm2(seed, wx * 0.06, wz * 0.06, 3);
+				double effectiveRad = rad * (1.0 + 0.16 * edgeNoise);
+				if (dist > effectiveRad) {
+					continue;
+				}
+				double norm = dist / effectiveRad;
+				double topBump = GrayRealmNoise.fbm2(seed + 17L, wx * 0.08, wz * 0.08, 2);
+				int topY = baseY + (dist <= 16.0 ? 1 : (int) Math.round(topBump * 3.0));
+				int depth = (int) Math.round((1.0 - norm * norm) * 22.0 + Math.abs(edgeNoise) * 6.0) + 2;
+				int bottomY = topY - depth;
+
+				for (int y = bottomY; y <= topY; y++) {
+					pos.set(wx, y, wz);
+					if (y == topY) {
+						if (dist <= 5.5) {
+							chunk.setBlockState(pos, dist <= 2.2 ? obsidian : grayBrick, false);
+						} else if (dist <= 16.5 && ((int) Math.floor(dist) % 3 == 0)) {
+							chunk.setBlockState(pos, grayBrick, false);
+						} else {
+							chunk.setBlockState(pos, norm > 0.82 ? grayStone : grayGrass, false);
+						}
+					} else if (y >= topY - 2) {
+						chunk.setBlockState(pos, grayDirt, false);
+					} else if (y <= bottomY + 3) {
+						chunk.setBlockState(pos, deepslate, false);
+					} else {
+						chunk.setBlockState(pos, grayStone, false);
+					}
+				}
+
+				// 8 根高耸残破的古老石柱环绕中央祭台（原著第 1396 章：风暴孤岛古堡石柱）
+				for (int p = 0; p < 8; p++) {
+					double pAng = (Math.PI * 2.0 * p) / 8.0;
+					int px = (int) Math.round(cx + Math.cos(pAng) * 14.0);
+					int pz = (int) Math.round(cz + Math.sin(pAng) * 14.0);
+					if (Math.abs(wx - px) <= 1 && Math.abs(wz - pz) <= 1) {
+						boolean corner = Math.abs(wx - px) == 1 && Math.abs(wz - pz) == 1;
+						if (!corner) {
+							int pillarH = 9 + (p % 3) * 3 - (Math.abs(wx - px) + Math.abs(wz - pz));
+							for (int dy = 1; dy <= pillarH; dy++) {
+								pos.set(wx, topY + dy, wz);
+								chunk.setBlockState(pos, dy == pillarH && p % 2 == 0 ? obsidian : grayBrick, false);
+							}
+						}
+					}
+				}
+			}
+		}
 	}
 
 	private static double sampleCaveTrilinear(double[] grid, int cellsY, int lx, int relY, int lz) {

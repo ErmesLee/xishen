@@ -3,6 +3,8 @@ package com.xishen.client.mob;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.xishen.XishenMod;
 import com.xishen.entity.AbyssShadowBugEntity;
+import com.xishen.entity.ApocalypseBossEntity;
+import com.xishen.entity.ApocalypseSpec;
 import com.xishen.entity.CalamitySpec;
 import com.xishen.entity.CursedAbyssalFishEntity;
 import com.xishen.entity.GrayCalamityEntity;
@@ -49,6 +51,7 @@ public final class GrayRealmMobRenderers {
 			new ModelLayerLocation(XishenMod.id("gray_mist_wraith"), "main");
 
 	private static final Map<CalamitySpec, ModelLayerLocation> CALAMITY_LAYERS = new EnumMap<>(CalamitySpec.class);
+	private static final Map<ApocalypseSpec, ModelLayerLocation> APOCALYPSE_LAYERS = new EnumMap<>(ApocalypseSpec.class);
 
 	public static void register() {
 		EntityModelLayerRegistry.registerModelLayer(ABYSS_SHADOW_BUG_LAYER, AbyssShadowBugModel::createBodyLayer);
@@ -70,6 +73,13 @@ public final class GrayRealmMobRenderers {
 			CALAMITY_LAYERS.put(spec, layer);
 			EntityModelLayerRegistry.registerModelLayer(layer, () -> CalamityModelFactory.createLayer(spec.modelKind));
 			EntityRendererRegistry.register(XishenEntities.getCalamity(spec), ctx -> new CalamityRenderer(ctx, spec, layer));
+		}
+
+		for (ApocalypseSpec spec : ApocalypseSpec.ALL) {
+			ModelLayerLocation layer = new ModelLayerLocation(XishenMod.id(spec.id), "main");
+			APOCALYPSE_LAYERS.put(spec, layer);
+			EntityModelLayerRegistry.registerModelLayer(layer, () -> ApocalypseModelFactory.createLayer(spec));
+			EntityRendererRegistry.register(XishenEntities.getApocalypse(spec), ctx -> new ApocalypseRenderer(ctx, spec, layer));
 		}
 	}
 
@@ -215,6 +225,31 @@ public final class GrayRealmMobRenderers {
 
 		@Override
 		public ResourceLocation getTextureLocation(GrayCalamityEntity entity) {
+			return this.tex;
+		}
+	}
+
+	private static final class ApocalypseRenderer
+			extends MobRenderer<ApocalypseBossEntity, ApocalypseModelFactory.ApocalypseModel> {
+		private final ApocalypseSpec spec;
+		private final ResourceLocation tex;
+
+		ApocalypseRenderer(EntityRendererProvider.Context ctx, ApocalypseSpec spec, ModelLayerLocation layer) {
+			super(ctx, new ApocalypseModelFactory.ApocalypseModel(ctx.bakeLayer(layer), spec),
+					Math.min(2.6F, Math.max(0.8F, spec.hitboxW * 0.65F)));
+			this.spec = spec;
+			this.tex = XishenMod.id("textures/entity/" + spec.id + ".png");
+			this.addLayer(new SimpleGlowLayer<>(this, XishenMod.id("textures/entity/" + spec.id + "_glow.png")));
+		}
+
+		@Override
+		protected void scale(ApocalypseBossEntity entity, PoseStack poseStack, float partialTick) {
+			float s = this.spec.renderScale;
+			poseStack.scale(s, s, s);
+		}
+
+		@Override
+		public ResourceLocation getTextureLocation(ApocalypseBossEntity entity) {
 			return this.tex;
 		}
 	}

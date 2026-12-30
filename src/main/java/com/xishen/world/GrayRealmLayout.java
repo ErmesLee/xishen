@@ -40,18 +40,28 @@ public final class GrayRealmLayout {
 		}
 	}
 
+	/** 风暴孤岛高空浮岛基准海拔（原著第 1097/1396 章：灰界天穹中的思灾领地） */
+	public static final int STORM_ISLE_Y = 152;
+
 	private final List<PlacedRegion> regions;
+	private final PlacedRegion stormIsle;
 	private final long worldSeed;
 	private final long noiseSeed;
 
-	private GrayRealmLayout(List<PlacedRegion> regions, long worldSeed, long noiseSeed) {
+	private GrayRealmLayout(List<PlacedRegion> regions, PlacedRegion stormIsle, long worldSeed, long noiseSeed) {
 		this.regions = List.copyOf(regions);
+		this.stormIsle = stormIsle;
 		this.worldSeed = worldSeed;
 		this.noiseSeed = noiseSeed;
 	}
 
 	public List<PlacedRegion> regions() {
 		return this.regions;
+	}
+
+	/** 返回思灾栖身的空中浮岛「风暴孤岛」位置（不占地面 5 大区域版图） */
+	public PlacedRegion stormIsle() {
+		return this.stormIsle;
 	}
 
 	public long worldSeed() {
@@ -116,7 +126,24 @@ public final class GrayRealmLayout {
 		}
 
 		long nSeed = seed * 0x9E3779B97F4A7C15L + 0x1234_5678_9ABC_DEF0L;
-		return new GrayRealmLayout(placed, seed, nSeed);
+		// 在灰雾带高空选一处不压在地面五大区域正上方的浮岛坐标作为「风暴孤岛」（思灾领地）
+		double isleRadius = 42.0;
+		double isleAngle = globalRotation + Math.PI * 0.65;
+		double isleX = Math.cos(isleAngle) * 1220.0;
+		double isleZ = Math.sin(isleAngle) * 1220.0;
+		for (int attempt = 0; attempt < 24; attempt++) {
+			double tryAng = isleAngle + attempt * 0.27;
+			double tryRing = 1120.0 + (attempt % 4) * 110.0;
+			double tx = Math.cos(tryAng) * tryRing;
+			double tz = Math.sin(tryAng) * tryRing;
+			if (!collides(placed, tx, tz, isleRadius + 60.0)) {
+				isleX = tx;
+				isleZ = tz;
+				break;
+			}
+		}
+		PlacedRegion stormIsle = new PlacedRegion("storm_isle", isleX, isleZ, isleRadius);
+		return new GrayRealmLayout(placed, stormIsle, seed, nSeed);
 	}
 
 	/** 碰撞检测（计入 ±24% 边界扰动，确保两区域外凸耳也不会粘连） */
@@ -131,14 +158,25 @@ public final class GrayRealmLayout {
 		return false;
 	}
 
-	/** 按 id 查找布局里的区域 */
+	/** 按 id 查找布局里的区域（含高空风暴孤岛） */
 	public PlacedRegion regionById(String id) {
+		if ("storm_isle".equals(id)) {
+			return this.stormIsle;
+		}
 		for (PlacedRegion region : this.regions) {
 			if (region.id().equals(id)) {
 				return region;
 			}
 		}
 		return null;
+	}
+
+	/** 判断给定三维坐标是否位于高空风暴孤岛范围内 */
+	public boolean isOnStormIsle(double x, double y, double z) {
+		if (y < STORM_ISLE_Y - 30.0) {
+			return false;
+		}
+		return Math.hypot(x - this.stormIsle.centerX(), z - this.stormIsle.centerZ()) <= this.stormIsle.radius() + 14.0;
 	}
 
 	/** 采样某点的区域归属与边缘融合权重 */

@@ -1,6 +1,7 @@
 package com.xishen.item;
 
 import com.xishen.XishenMod;
+import com.xishen.entity.ApocalypseSpec;
 import com.xishen.entity.CalamitySpec;
 import com.xishen.entity.XishenEntities;
 
@@ -133,6 +134,30 @@ public final class XishenItems {
 	/** 赤星引香（主世界主动引动灰界交汇；灰界内使用则引出回程旋涡雏形） */
 	public static final Item CRIMSON_BEACON_INCENSE = reg("crimson_beacon_incense", new CrimsonBeaconIncenseItem(new Item.Properties().stacksTo(16)));
 
+	/** 灭世注词卷轴（在灰界领地潜行右键诵念十六字注词召唤对应灭世灾厄） */
+	public static final Item APOCALYPSE_SCROLL = reg("apocalypse_scroll", new ApocalypseScrollItem(new Item.Properties()));
+
+	// ---------------------------------------------------------------- 六大灭世灾厄战利品遗物与刷怪蛋
+
+	private static final Map<ApocalypseSpec, Item> APOCALYPSE_RELICS = new EnumMap<>(ApocalypseSpec.class);
+	private static final Map<ApocalypseSpec, Item> APOCALYPSE_SPAWN_EGGS = new EnumMap<>(ApocalypseSpec.class);
+
+	static {
+		for (ApocalypseSpec spec : ApocalypseSpec.ALL) {
+			APOCALYPSE_RELICS.put(spec, reg(spec.relicId, new ApocalypseRelicItem(spec, new Item.Properties())));
+			APOCALYPSE_SPAWN_EGGS.put(spec, reg(spec.id + "_spawn_egg", new SpawnEggItem(
+					XishenEntities.getApocalypse(spec), spec.eggPrimary, spec.eggSecondary, new Item.Properties())));
+		}
+	}
+
+	public static Item getApocalypseRelic(ApocalypseSpec spec) {
+		return APOCALYPSE_RELICS.get(spec);
+	}
+
+	public static Item getApocalypseSpawnEgg(ApocalypseSpec spec) {
+		return APOCALYPSE_SPAWN_EGGS.get(spec);
+	}
+
 	// ---------------------------------------------------------------- 灰界原生生物刷怪蛋（32 种）
 
 	public static final Item ABYSS_SHADOW_BUG_SPAWN_EGG = reg("abyss_shadow_bug_spawn_egg",
@@ -178,6 +203,9 @@ public final class XishenItems {
 			for (CalamitySpec spec : CalamitySpec.ALL) {
 				entries.accept(CALAMITY_SPAWN_EGGS.get(spec));
 			}
+			for (ApocalypseSpec spec : ApocalypseSpec.ALL) {
+				entries.accept(APOCALYPSE_SPAWN_EGGS.get(spec));
+			}
 		});
 		ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.FOOD_AND_DRINKS).register(entries -> {
 			entries.accept(FIVE_VENOM_WINE);
@@ -188,6 +216,9 @@ public final class XishenItems {
 			entries.accept(OPERA_MASK);
 			entries.accept(OPERA_ROBE);
 			entries.accept(FIVE_VENOM_WINE);
+			for (ApocalypseSpec spec : ApocalypseSpec.ALL) {
+				entries.accept(APOCALYPSE_RELICS.get(spec));
+			}
 		});
 		ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.TOOLS_AND_UTILITIES).register(entries -> {
 			entries.accept(GRAY_STONE_PICKAXE);
@@ -216,6 +247,7 @@ public final class XishenItems {
 			entries.accept(CALAMITY_DETECTOR);
 			entries.accept(BREACH_SEAL);
 			entries.accept(CRIMSON_BEACON_INCENSE);
+			entries.accept(APOCALYPSE_SCROLL);
 		});
 	}
 

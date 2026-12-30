@@ -2,6 +2,7 @@ package com.xishen.world;
 
 import com.xishen.XishenMod;
 import com.xishen.block.XishenBlocks;
+import com.xishen.entity.ApocalypseBossEntity;
 import com.xishen.entity.CalamitySpec;
 import com.xishen.entity.GrayCalamityEntity;
 import com.xishen.entity.XishenEntities;
@@ -128,8 +129,11 @@ public final class GrayConvergenceManager {
 		};
 	}
 
-	/** 识别全部 32 种灰界原生灾厄的原著阶位（非灾厄返回 0），供「灾厄探测仪」使用 */
+	/** 识别全部 32 种灰界原生灾厄与六大灭世（9 阶）的原著阶位（非灾厄返回 0），供「灾厄探测仪」使用 */
 	public static int calamityTierOf(Entity entity) {
+		if (entity instanceof ApocalypseBossEntity) {
+			return 9;
+		}
 		if (entity instanceof GrayCalamityEntity calamity) {
 			return calamity.spec().tier;
 		}

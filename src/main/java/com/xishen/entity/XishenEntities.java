@@ -98,6 +98,10 @@ public final class XishenEntities {
 
 	private static final Map<CalamitySpec, EntityType<GrayCalamityEntity>> CALAMITIES = new EnumMap<>(CalamitySpec.class);
 
+	// ======================== 六大灭世灾厄世界级 Boss ========================
+
+	private static final Map<ApocalypseSpec, EntityType<ApocalypseBossEntity>> APOCALYPSES = new EnumMap<>(ApocalypseSpec.class);
+
 	static {
 		for (CalamitySpec spec : CalamitySpec.ALL) {
 			EntityType.Builder<GrayCalamityEntity> builder = EntityType.Builder.<GrayCalamityEntity>of(
@@ -113,6 +117,18 @@ public final class XishenEntities {
 					builder.build());
 			CALAMITIES.put(spec, registered);
 		}
+		for (ApocalypseSpec spec : ApocalypseSpec.ALL) {
+			EntityType<ApocalypseBossEntity> bossType = Registry.register(
+					BuiltInRegistries.ENTITY_TYPE,
+					XishenMod.id(spec.id),
+					EntityType.Builder.<ApocalypseBossEntity>of(
+									(type, level) -> new ApocalypseBossEntity(type, level, spec), MobCategory.MONSTER)
+							.sized(spec.hitboxW, spec.hitboxH)
+							.fireImmune()
+							.clientTrackingRange(16)
+							.build());
+			APOCALYPSES.put(spec, bossType);
+		}
 	}
 
 	/** 常用快捷引用：五阶蜈蚣母体召唤子体时直接调用 */
@@ -120,6 +136,10 @@ public final class XishenEntities {
 
 	public static EntityType<GrayCalamityEntity> getCalamity(CalamitySpec spec) {
 		return CALAMITIES.get(spec);
+	}
+
+	public static EntityType<ApocalypseBossEntity> getApocalypse(ApocalypseSpec spec) {
+		return APOCALYPSES.get(spec);
 	}
 
 	private static GrayCalamityEntity createCalamity(EntityType<GrayCalamityEntity> type,
@@ -170,6 +190,9 @@ public final class XishenEntities {
 				SpawnPlacements.register(type, SpawnPlacementTypes.ON_GROUND,
 						Heightmap.Types.MOTION_BLOCKING_NO_LEAVES, GrayCalamityEntity::checkGrayLandSpawn);
 			}
+		}
+		for (ApocalypseSpec spec : ApocalypseSpec.ALL) {
+			FabricDefaultAttributeRegistry.register(getApocalypse(spec), ApocalypseBossEntity.createAttributes(spec));
 		}
 	}
 }
