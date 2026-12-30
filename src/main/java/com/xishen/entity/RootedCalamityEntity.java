@@ -78,8 +78,8 @@ public class RootedCalamityEntity extends GrayCalamityEntity {
 
 		this.specialCooldown = 44;
 		if (distSq <= 256.0) {
-			boolean isBing = target instanceof Player p && PathAttachments.get(p).isChosen(PathType.BING);
-			float whipDmg = isBing ? 20.0F : 16.0F;
+			boolean isLi = target instanceof Player p && PathAttachments.get(p).isChosen(PathType.LI);
+			float whipDmg = isLi ? 20.0F : 16.0F;
 			drawParticleBeam(sl, this.position().add(0, 2.8, 0), target.getEyePosition(), ParticleTypes.CRIMSON_SPORE, 12);
 			target.hurt(this.damageSources().mobAttack(this), whipDmg);
 			this.heal(6.0F);

@@ -230,6 +230,29 @@ public final class PathSkillSystem {
 				sl.sendParticles(ParticleTypes.CRIT, player.getX(), player.getY() + 1.0, player.getZ(), 24, 2.0, 0.5, 2.0, 0.15);
 				sl.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.TRIDENT_THROW.value(), SoundSource.PLAYERS, 0.9F, 1.6F);
 			}
+			case ZHIGE_DISARM -> {
+				// 【息兵 / 镇武】（兵道·止戈）：强行震退周围兵刃杀意并开启短暂反震盾
+				PathCombatHandler.grantKarmaShield(player.getUUID(), now + 100L);
+				for (LivingEntity e : nearEnemies) {
+					e.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 120, 3));
+					e.addEffect(new MobEffectInstance(MobEffects.DIG_SLOWDOWN, 120, 3));
+					Vec3 push = e.position().subtract(player.position()).normalize().scale(1.4);
+					e.push(push.x, 0.35, push.z);
+					PathCombatHandler.dealExtraPathDamage(player, e, dmg * 0.95F, true);
+				}
+				sl.sendParticles(ParticleTypes.END_ROD, player.getX(), player.getY() + 1.1, player.getZ(), 28, 2.0, 0.6, 2.0, 0.08);
+				sl.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.ANVIL_PLACE, SoundSource.PLAYERS, 0.8F, 1.3F);
+			}
+			case WANYU_CRUSH -> {
+				// 【御物 / 砖石解构】（兵道·万御）：凝成巨石巨手凌空拍落重创敌群
+				for (LivingEntity e : nearEnemies) {
+					PathCombatHandler.dealExtraPathDamage(player, e, dmg * 1.30F, false);
+					e.push(0.0, -0.8, 0.0);
+					e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 80, 3));
+				}
+				sl.sendParticles(ParticleTypes.EXPLOSION, player.getX(), player.getY() + 0.8, player.getZ(), 5, 2.4, 0.3, 2.4, 0.0);
+				sl.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.GENERIC_EXPLODE.value(), SoundSource.PLAYERS, 0.8F, 0.9F);
+			}
 			case STEAL_LIGHT -> {
 				// 【盗光】：瞬间夺走周遭光线致盲敌怪、自身隐身加速并顺走增益
 				player.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 100, 0));
@@ -386,6 +409,20 @@ public final class PathSkillSystem {
 					sl.addFreshEntity(arrow);
 				}
 				sl.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.CROSSBOW_SHOOT, SoundSource.PLAYERS, 1.0F, 1.3F);
+			}
+			case HIDE_INTERLAYER -> {
+				// 【夹层闪烁】（弈道·躲猫猫）：钻入空间夹层瞬步隐身并清敌方仇恨，贴脸奇袭目标
+				blinkForward(sl, player, 10.0 + lv * 0.7);
+				player.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 90, 0));
+				player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 90, 2));
+				for (LivingEntity e : findEnemies(sl, player, 6.0)) {
+					if (e instanceof Mob m) {
+						m.setTarget(null);
+					}
+					PathCombatHandler.dealExtraPathDamage(player, e, dmg * 1.15F, true);
+				}
+				sl.sendParticles(ParticleTypes.PORTAL, player.getX(), player.getY() + 1.0, player.getZ(), 32, 0.8, 0.8, 0.8, 0.25);
+				sl.playSound(null, player.getX(), player.getY(), player.getZ(), SoundEvents.ENDERMAN_TELEPORT, SoundSource.PLAYERS, 0.9F, 1.5F);
 			}
 			case SEAL_CHARACTER -> {
 				// 【封字】：落笔「定」字石化前方敌怪并造文气真伤
@@ -647,16 +684,40 @@ public final class PathSkillSystem {
 				sl.sendParticles(ParticleTypes.PORTAL, player.getX(), player.getY() + 1.2, player.getZ(), 70, 4.0, 1.5, 4.0, 0.4);
 			}
 			case EYE_OF_VERDICT -> {
-				// 【裁决之眼】：天罚光柱精准重创最高威胁目标与周围敌群
-				enemies.sort(Comparator.comparingDouble(LivingEntity::getHealth).reversed());
-				int count = Math.min(6, enemies.size());
-				for (int i = 0; i < count; i++) {
-					LivingEntity e = enemies.get(i);
-					spawnVisualLightning(sl, e.position());
-					float mult = (i == 0) ? 1.45F : 0.90F;
-					PathCombatHandler.dealExtraPathDamage(player, e, ultDmg * mult, true);
-					sl.sendParticles(ParticleTypes.END_ROD, e.getX(), e.getY() + 2.0, e.getZ(), 24, 0.3, 2.5, 0.3, 0.05);
+				// 【裁决之眼】（原著还原：重现案发现场破隐洞悉弱点 + 宗罪锁链定身精准裁决）
+				List<LivingEntity> wideFoes = findEnemies(sl, player, 36.0);
+				wideFoes.sort(Comparator.comparingDouble(LivingEntity::getHealth).reversed());
+				for (LivingEntity e : wideFoes) {
+					e.removeEffect(MobEffects.INVISIBILITY);
+					e.addEffect(new MobEffectInstance(MobEffects.GLOWING, 240, 0));
 				}
+				PathCombatHandler.grantGuaranteedCrits(player.getUUID(), 5);
+				if (!wideFoes.isEmpty()) {
+					PathCombatHandler.markWeakpoint(player.getUUID(), wideFoes.get(0).getUUID());
+				}
+				for (LivingEntity e : enemies) {
+					e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 120, 5));
+					e.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 140, 3));
+					PathCombatHandler.dealExtraPathDamage(player, e, ultDmg * 1.05F, true);
+					sl.sendParticles(ParticleTypes.END_ROD, e.getX(), e.getY() + 1.5, e.getZ(), 16, 0.3, 1.0, 0.3, 0.04);
+				}
+			}
+			case ZHIGE_DECREE -> {
+				// 【天下止戈】（八阶檀心）：震撼全场强行平息兵戈、剥除增益并重度虚弱反震
+				PathCombatHandler.grantKarmaShield(player.getUUID(), now + 200L);
+				player.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 200, 2));
+				for (LivingEntity e : enemies) {
+					for (MobEffectInstance eff : new ArrayList<>(e.getActiveEffects())) {
+						if (eff.getEffect().value().getCategory() == MobEffectCategory.BENEFICIAL) {
+							e.removeEffect(eff.getEffect());
+						}
+					}
+					e.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 200, 4));
+					e.addEffect(new MobEffectInstance(MobEffects.DIG_SLOWDOWN, 200, 4));
+					e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 140, 4));
+					PathCombatHandler.dealExtraPathDamage(player, e, ultDmg * 1.15F, true);
+				}
+				sl.sendParticles(ParticleTypes.SONIC_BOOM, player.getX(), player.getY() + 1.2, player.getZ(), 4, 2.0, 0.4, 2.0, 0.0);
 			}
 			case SELFLESS_SWORD -> {
 				// 【无我剑】：九道修罗剑气风暴无视护甲横扫 Boss 与群怪
@@ -681,27 +742,34 @@ public final class PathSkillSystem {
 				player.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 160, 3));
 			}
 			case YESTERDAY_REVOLVER -> {
-				// 【昨日左轮】：时间回溯满血满态、清零 R/V 冷却并连射六发必暴真伤弹！
+				// 【昨日左轮】（原著李莱德/白银之王八阶技）：转动轮盘无序交换「昨日过往」——把自身负面与伤势甩给目标，夺取敌方增益并重置状态！
+				LivingEntity swapTarget = aimTarget != null ? aimTarget : (enemies.isEmpty() ? null : enemies.get(0));
+				float missingHp = Math.max(0.0F, player.getMaxHealth() - player.getHealth());
+				if (swapTarget != null && swapTarget.isAlive()) {
+					// 将自身所有有害状态转移给目标，并夺取目标全部正面增益
+					for (MobEffectInstance eff : new ArrayList<>(player.getActiveEffects())) {
+						if (eff.getEffect().value().getCategory() == MobEffectCategory.HARMFUL) {
+							swapTarget.addEffect(new MobEffectInstance(eff.getEffect(), Math.max(120, eff.getDuration()), eff.getAmplifier()));
+							player.removeEffect(eff.getEffect());
+						}
+					}
+					for (MobEffectInstance eff : new ArrayList<>(swapTarget.getActiveEffects())) {
+						if (eff.getEffect().value().getCategory() == MobEffectCategory.BENEFICIAL) {
+							player.addEffect(new MobEffectInstance(eff.getEffect(), Math.min(400, eff.getDuration()), eff.getAmplifier()));
+							swapTarget.removeEffect(eff.getEffect());
+						}
+					}
+					PathCombatHandler.dealExtraPathDamage(player, swapTarget, ultDmg * 1.10F + missingHp * 1.5F, true);
+					swapTarget.addEffect(new MobEffectInstance(MobEffects.CONFUSION, 140, 0));
+					swapTarget.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 140, 3));
+					sl.sendParticles(ParticleTypes.SONIC_BOOM, swapTarget.getX(), swapTarget.getY() + 1.0, swapTarget.getZ(), 2, 0.2, 0.2, 0.2, 0.0);
+				}
 				player.setHealth(player.getMaxHealth());
 				player.getFoodData().eat(20, 1.0F);
 				clearHarmful(player, 99);
 				long[] cds = COOLDOWNS.computeIfAbsent(player.getUUID(), k -> new long[3]);
 				cds[SLOT_SECRET] = 0L;
 				cds[SLOT_DOMAIN] = 0L;
-				List<LivingEntity> targets = new ArrayList<>(enemies);
-				if (aimTarget != null && !targets.contains(aimTarget)) {
-					targets.add(0, aimTarget);
-				}
-				for (int shot = 0; shot < 6; shot++) {
-					if (targets.isEmpty()) {
-						break;
-					}
-					LivingEntity t = targets.get(shot % targets.size());
-					if (t.isAlive()) {
-						PathCombatHandler.dealExtraPathDamage(player, t, ultDmg * 0.45F, true);
-						sl.sendParticles(ParticleTypes.SONIC_BOOM, t.getX(), t.getY() + 1.0, t.getZ(), 1, 0, 0, 0, 0);
-					}
-				}
 				sl.sendParticles(ParticleTypes.TOTEM_OF_UNDYING, player.getX(), player.getY() + 1.2, player.getZ(), 45, 0.8, 0.8, 0.8, 0.3);
 			}
 			case STARFALL_THEFT -> {
@@ -743,23 +811,32 @@ public final class PathSkillSystem {
 				}
 			}
 			case LIFE_REVERSAL -> {
-				// 【逆转生死】：全场友军满血+巨盾+清灰蚀，对亡灵造成毁灭圣伤
+				// 【逆转生死】（原著弥留医道救世大招：纯治疗净秽，不伤活物，仅温柔推开逼近危及病患的敌手）
 				for (ServerPlayer ally : sl.getEntitiesOfClass(ServerPlayer.class, player.getBoundingBox().inflate(radius))) {
 					ally.setHealth(ally.getMaxHealth());
-					ally.setAbsorptionAmount(Math.max(ally.getAbsorptionAmount(), 16.0F + lv * 2.0F));
+					ally.setAbsorptionAmount(Math.max(ally.getAbsorptionAmount(), 20.0F + lv * 2.5F));
 					clearHarmful(ally, 99);
 					ally.removeEffect(BuiltInRegistries.MOB_EFFECT.wrapAsHolder(XishenMod.GRAY_EROSION));
+					sl.sendParticles(ParticleTypes.TOTEM_OF_UNDYING, ally.getX(), ally.getY() + 1.1, ally.getZ(), 32, 0.6, 0.8, 0.6, 0.25);
 				}
 				for (LivingEntity e : enemies) {
-					float mult = e.getType().is(EntityTypeTags.UNDEAD) ? 1.80F : 0.85F;
-					PathCombatHandler.dealExtraPathDamage(player, e, ultDmg * mult, true);
+					Vec3 out = e.position().subtract(player.position()).normalize().scale(1.6);
+					e.push(out.x, 0.45, out.z);
 				}
 			}
 			case BLOOD_PAINTING -> {
-				// 【伏魔血图】：猩红血图禁锢并多段真伤斩杀
+				// 【伏魔血图】（原著青神道·绣主六阶技：人体绣图锁死精神力令敌方持续跌落阶位！）
 				for (LivingEntity e : enemies) {
-					e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 140, 5));
-					PathCombatHandler.dealExtraPathDamage(player, e, ultDmg * 1.20F, true);
+					for (MobEffectInstance eff : new ArrayList<>(e.getActiveEffects())) {
+						if (eff.getEffect().value().getCategory() == MobEffectCategory.BENEFICIAL) {
+							e.removeEffect(eff.getEffect());
+						}
+					}
+					e.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 200, 4));
+					e.addEffect(new MobEffectInstance(MobEffects.DIG_SLOWDOWN, 200, 4));
+					e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 180, 5));
+					e.addEffect(new MobEffectInstance(MobEffects.WITHER, 160, 2));
+					PathCombatHandler.dealExtraPathDamage(player, e, ultDmg * 1.15F, true);
 				}
 				sl.sendParticles(ParticleTypes.CRIMSON_SPORE, player.getX(), player.getY() + 1.0, player.getZ(), 80, 5.0, 0.5, 5.0, 0.1);
 			}

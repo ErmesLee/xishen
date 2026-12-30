@@ -155,15 +155,15 @@ public class PathSkillScreen extends Screen {
 
 	private static String grayResistanceText(int lv) {
 		if (lv >= 9) {
-			return "灰界抗性：常规灰蚀全免 · 边界灰蚀 -2 级且免失明（半神位格）";
+			return "灰界抗性：常规污染与招怪全免 · 边界侵蚀 -2 级且免失明（半神位格）";
 		}
 		if (lv >= 6) {
-			return "灰界抗性：神道规则护体，完全免疫常规灰蚀与灰雾失明（边界除外）";
+			return "灰界抗性：神道规则护体，全免灰界污染、寒潮与人类气息招怪";
 		}
 		if (lv >= 4) {
-			return "灰界抗性：灰蚀 -2 级，免疫常规灰雾失明（6阶起全免常规灰蚀）";
+			return "灰界抗性：污染 -2 级且免寒潮失明；展开四阶领域期间全免污染与招怪";
 		}
-		return "灰界抗性：灰蚀 -1 级（五大实体区域免基础灰蚀；4阶起免灰雾失明）";
+		return "灰界抗性：污染 -1 级（领地内免基础污染；仍会散发气息招怪，4阶领域起隔绝）";
 	}
 
 	@Override

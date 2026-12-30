@@ -9,25 +9,22 @@ import net.minecraft.world.damagesource.DamageSource;
 import net.minecraft.world.damagesource.DamageType;
 import net.minecraft.world.effect.MobEffect;
 import net.minecraft.world.effect.MobEffectCategory;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.world.entity.LivingEntity;
 
 /**
- * 灰蚀 —— 灰界对活物的持续侵蚀。
- *
- * 不是原版凋零/中毒：伤害走自定义伤害类型 xishen:gray_erosion（见 data/xishen/damage_type/gray_erosion.json），
- * 死亡信息也是独立的（"xxx 被灰界侵蚀"）。
- *
- * 伤害频率固定 2 秒一次，具体数值由"等级（amplifier）"决定：
- * 等级越高，单次伤害越高 —— 这个等级是由 GrayRealmTicker 按"离实体区域多远"实时算出来的。
+ * 灰界污染（原 ID {@code xishen:gray_erosion}，保持旧存档与指令 100% 兼容）：
+ * <ul>
+ *   <li>0 级（领地内轻度污染）：不再莫名每秒掉血，而是周期性引发精神虚弱与轻微眩晕，还原原著“灰界精神污染”</li>
+ *   <li>1 级及以上（深入无色荒原/重度污染）：每 3 秒按污染深度造成持续生命侵蚀并伴随精神滞涩</li>
+ * </ul>
  */
 public class GrayErosionEffect extends MobEffect {
-	/** 自定义伤害类型：xishen:gray_erosion */
 	public static final ResourceKey<DamageType> DAMAGE = ResourceKey.create(Registries.DAMAGE_TYPE, XishenMod.id("gray_erosion"));
 
-	/** 每隔多少 tick 结算一次伤害（40 tick = 2 秒） */
-	private static final int DAMAGE_INTERVAL = 40;
-	/** 0 级时每次伤害多少点（1 点 = 半颗心） */
-	private static final float BASE_DAMAGE = 1.0F;
+	private static final int HEAVY_DAMAGE_INTERVAL = 60; // 3 秒
+	private static final int MENTAL_PULSE_INTERVAL = 160; // 8 秒
 
 	public GrayErosionEffect() {
 		super(MobEffectCategory.HARMFUL, 0x3A3F45);
@@ -40,16 +37,22 @@ public class GrayErosionEffect extends MobEffect {
 
 	@Override
 	public boolean applyEffectTick(LivingEntity entity, int amplifier) {
-		// 只在服务端结算，客户端不造成伤害
 		if (!(entity.level() instanceof ServerLevel serverLevel)) {
 			return true;
 		}
-		if (entity.tickCount % DAMAGE_INTERVAL != 0) {
-			return true;
+		// 轻度精神污染：仅周期性引发虚弱与短暂眩晕，不直接扣血
+		if (entity.tickCount % MENTAL_PULSE_INTERVAL == 0) {
+			entity.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 80, amplifier >= 2 ? 1 : 0, true, false, true));
+			if (amplifier == 0) {
+				entity.addEffect(new MobEffectInstance(MobEffects.CONFUSION, 60, 0, true, false, false));
+			}
 		}
-		DamageSource source = new DamageSource(
-				serverLevel.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(DAMAGE));
-		entity.hurt(source, BASE_DAMAGE * (1 + amplifier));
+		// 重度灰界污染（深入无色荒原，amplifier >= 1）：逐步侵蚀生机
+		if (amplifier >= 1 && entity.tickCount % HEAVY_DAMAGE_INTERVAL == 0) {
+			DamageSource source = new DamageSource(
+					serverLevel.registryAccess().registryOrThrow(Registries.DAMAGE_TYPE).getHolderOrThrow(DAMAGE));
+			entity.hurt(source, 1.0F * amplifier);
+		}
 		return true;
 	}
 }

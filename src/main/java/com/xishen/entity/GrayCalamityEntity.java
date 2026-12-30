@@ -1,6 +1,7 @@
 package com.xishen.entity;
 
 import com.xishen.item.OperaMaskItem;
+import com.xishen.item.OperaRobeItem;
 import com.xishen.path.PathAttachments;
 import com.xishen.path.PathData;
 import com.xishen.path.PathRoute;
@@ -42,8 +43,8 @@ import java.util.List;
  * 灰界原著 1~8 阶灾厄通用基类：
  * <ul>
  *   <li>统一驱动 26 套原著战斗机制（五大毒首特技、咒文鳝鱼火球、骨鹰骨刺箭雨、血肉柳树瘴气钻地、画皮兽剥离凝视、黑火巨蜥软刺反伤等）</li>
- *   <li>原著生态法则：鬼嘲深渊与叹息旷野灾厄天生死敌、碰面互殴；低阶（1~4阶）鬼嘲灾厄本能忌惮戴戏面的「戏神道·嘲戏」行者</li>
- *   <li>无特殊 Boss 血条（专属 Boss 血条保留给未来的五大灭世灾厄）</li>
+ *   <li>原著生态法则：鬼嘲深渊与叹息旷野灾厄天生死敌、碰面互殴；保留原著实锤的领地天敌克制（嘲→戏、忌→巫/卜、息→巧、浊→力）</li>
+ *   <li>无特殊 Boss 血条（专属 Boss 血条保留给未来的六大灭世灾厄）</li>
  * </ul>
  */
 public abstract class GrayCalamityEntity extends Monster {
@@ -94,16 +95,16 @@ public abstract class GrayCalamityEntity extends Monster {
 		return b;
 	}
 
-	/** 玩家是否对本灾厄构成合法主动追击目标（含戏道·嘲戏对低阶鬼嘲深渊的威慑） */
+	/** 玩家是否对本灾厄构成合法主动追击目标（极低概率彩蛋【扭曲戏神道】披戏袍/戴戏面威慑 1~5 阶鬼嘲深渊灾厄） */
 	protected boolean shouldTargetPlayer(LivingEntity candidate) {
 		if (!(candidate instanceof Player player)) {
 			return false;
 		}
 		if (this.spec.faction == CalamitySpec.Faction.GHOST_ABYSS
-				&& this.spec.tier <= 4
-				&& OperaMaskItem.isWearing(player)) {
+				&& this.spec.tier <= 5
+				&& (OperaRobeItem.isWearing(player) || OperaMaskItem.isWearing(player))) {
 			PathData data = PathAttachments.get(player);
-			if (data.chosenRoute() == PathRoute.XI_CHAO) {
+			if (data.chosenRoute() == PathRoute.XI_NIUQU) {
 				return false;
 			}
 		}
@@ -490,16 +491,20 @@ public abstract class GrayCalamityEntity extends Monster {
 				case LIZARD_BLACKFIRE -> living.igniteForSeconds(5);
 				default -> {}
 			}
-			// 原著领地对人类神道克制彩蛋
+			// 原著领地天敌克制（1922 章实锤：嘲→戏、忌→巫/卜、息→巧、浊→力）
 			if (living instanceof Player player) {
 				PathData data = PathAttachments.get(player);
-				if (this.spec.faction == CalamitySpec.Faction.GHOST_ABYSS && data.isChosen(PathType.XI)) {
+				if (this.spec.faction == CalamitySpec.Faction.GHOST_ABYSS
+						&& data.isChosen(PathType.XI)
+						&& data.chosenRoute() != PathRoute.XI_NIUQU) {
 					living.addEffect(new MobEffectInstance(MobEffects.CONFUSION, 50, 0));
 				} else if (this.spec.faction == CalamitySpec.Faction.FORBIDDEN_SEA
 						&& (data.isChosen(PathType.WU) || data.isChosen(PathType.BU))) {
 					living.addEffect(new MobEffectInstance(MobEffects.DARKNESS, 80, 0));
 				} else if (this.spec.faction == CalamitySpec.Faction.SIGH_PLAIN && data.isChosen(PathType.QIAO)) {
 					living.addEffect(new MobEffectInstance(MobEffects.DIG_SLOWDOWN, 80, 1));
+				} else if (this.spec.faction == CalamitySpec.Faction.ROT_FOREST && data.isChosen(PathType.LI)) {
+					living.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 80, 1));
 				}
 			}
 		}

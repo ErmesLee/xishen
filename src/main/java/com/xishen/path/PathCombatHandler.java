@@ -3,6 +3,7 @@ package com.xishen.path;
 import com.xishen.entity.PuppetEntity;
 import com.xishen.item.LockpickItem;
 import com.xishen.item.OperaMaskItem;
+import com.xishen.item.OperaRobeItem;
 import com.xishen.item.XishenItems;
 import com.xishen.world.GrayRealmTicker;
 
@@ -304,22 +305,25 @@ public final class PathCombatHandler {
 
 		switch (route.passiveTrait()) {
 			case AUDIENCE_FURY -> {
-				// 京武：周围每有 1 个生物（最多算 8 个）增伤 + 真我爆发
+				// 京武 / 古今戏心：周围每有 1 个生物（最多算 8 个）增伤 + 入戏爆发（穿戏面/戏袍进一步加成）
 				int watchers = Math.min(8, sl.getEntitiesOfClass(LivingEntity.class,
 						player.getBoundingBox().inflate(14.0), e -> e != player && e.isAlive()).size());
 				extraTrueDamage += (float) (watchers * (0.8 + lv * 0.45));
 				if (OperaMaskItem.isWearing(player)) {
-					extraTrueDamage += (float) (lv * 1.2);
+					extraTrueDamage += (float) (lv * 1.1);
+				}
+				if (OperaRobeItem.isWearing(player)) {
+					extraTrueDamage += (float) (lv * 0.9);
 				}
 			}
 			case DEATH_DEFY_AUDIENCE -> {
-				// 嘲戏 6 阶【渊鬼度】：持续向敌怪注入渊鬼剧毒层数，伤得越深死时吞魂爆发越狠
+				// 扭曲戏神道 6 阶【渊鬼度】：持续向敌怪注入渊鬼剧毒层数，伤得越深死时吞魂爆发越狠
 				if (lv >= 6) {
 					int stacks = YUAN_GUI_STACKS.merge(target.getUUID(), 1, (a, b) -> Math.min(10, a + b));
 					extraTrueDamage += (float) (stacks * (0.8 + (lv - 5) * 0.55));
 					target.addEffect(new MobEffectInstance(MobEffects.WITHER, 80, Math.min(3, lv - 5)));
 					sl.sendParticles(ParticleTypes.CRIMSON_SPORE, target.getX(), target.getY() + 1.0, target.getZ(), 8, 0.3, 0.4, 0.3, 0.05);
-				} else if (lv >= 2 && OperaMaskItem.isWearing(player)) {
+				} else if (lv >= 2 && (OperaMaskItem.isWearing(player) || OperaRobeItem.isWearing(player))) {
 					extraTrueDamage += (float) (lv * 1.1);
 				}
 			}
@@ -498,7 +502,7 @@ public final class PathCombatHandler {
 	}
 
 	// =========================================================================
-	// 3. 濒死免死替命判定（嘲戏、血屠、纸偶师、观星）
+	// 3. 濒死免死替命判定（弥留之国群体不死 + 扭曲戏神道、血屠、纸偶师、先知）
 	// =========================================================================
 	private static boolean onAllowDeath(LivingEntity entity, DamageSource source, float damageAmount) {
 		if (!(entity instanceof ServerPlayer player)) {
@@ -506,6 +510,20 @@ public final class PathCombatHandler {
 		}
 		if (source.is(DamageTypeTags.BYPASSES_INVULNERABILITY)) {
 			return true;
+		}
+		// 优先判定原著医神道【弥留之国】群体不死特性：只要身处任意弥留之国领域中，强制滞魂保命！
+		if (PathDomainManager.isInLingeringRealm(player)) {
+			player.setHealth(Math.max(6.0F, player.getMaxHealth() * 0.65F));
+			player.setAbsorptionAmount(Math.max(player.getAbsorptionAmount(), 8.0F));
+			player.addEffect(new MobEffectInstance(MobEffects.DAMAGE_RESISTANCE, 60, 2));
+			player.clearFire();
+			ServerLevel sl = player.serverLevel();
+			sl.sendParticles(ParticleTypes.HAPPY_VILLAGER, player.getX(), player.getY() + 1.0, player.getZ(), 32, 0.7, 0.8, 0.7, 0.1);
+			sl.playSound(null, player.getX(), player.getY(), player.getZ(),
+					SoundEvents.BEACON_POWER_SELECT, SoundSource.PLAYERS, 1.0F, 1.4F);
+			player.sendSystemMessage(Component.translatable("message.xishen.combat.death_defy", "弥留之国 · 群体不死")
+					.withStyle(ChatFormatting.GREEN, ChatFormatting.BOLD));
+			return false;
 		}
 		PathData data = PathAttachments.get(player);
 		if (!data.hasChosenPath()) {
@@ -529,10 +547,10 @@ public final class PathCombatHandler {
 
 		switch (route.passiveTrait()) {
 			case DEATH_DEFY_AUDIENCE -> {
-				// 戏·嘲戏：3 阶戴戏面且周围≥1观众，或 5 阶【灾厄化·斩煞】无条件红纸替身免死！
+				// 扭曲戏神道：3 阶戴戏面/穿戏袍且周围≥1观众，或 5 阶【灾厄戏台】红纸替身免死！
 				int audience = player.level().getEntitiesOfClass(LivingEntity.class,
 						player.getBoundingBox().inflate(14.0), e -> e != player && e.isAlive()).size();
-				if (lv >= 5 || (OperaMaskItem.isWearing(player) && audience >= 1)) {
+				if (lv >= 5 || ((OperaMaskItem.isWearing(player) || OperaRobeItem.isWearing(player)) && audience >= 1)) {
 					canTrigger = true;
 					skillLabel = lv >= 5 ? route.skillName(5) : route.skillName(3);
 					cooldownTicks = lv >= 9 ? 900L : (lv >= 7 ? 1400L : 2000L);
@@ -614,8 +632,8 @@ public final class PathCombatHandler {
 			player.setAbsorptionAmount(Math.min(cap, player.getAbsorptionAmount() + 2.0F + lv * 0.5F));
 			player.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 140, Math.min(2, lv / 3)));
 		}
-		// 戏·嘲戏 7 阶【红伞纳魂】：击杀任意敌怪吞魂回血并缩短冷却
-		if (route == PathRoute.XI_CHAO && lv >= 7) {
+		// 扭曲戏神道 7 阶【红伞吞魂】：击杀任意敌怪吞魂回血并缩短冷却
+		if (route == PathRoute.XI_NIUQU && lv >= 7) {
 			player.heal(4.0F + lv * 0.8F);
 			PathSkillSystem.reduceCooldowns(player, 40L);
 		}

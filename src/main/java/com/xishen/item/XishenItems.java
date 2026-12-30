@@ -80,6 +80,9 @@ public final class XishenItems {
 	/** 戏神道：戏面（可戴头上，潜行起腔献艺） */
 	public static final Item OPERA_MASK = reg("opera_mask", new OperaMaskItem(new Item.Properties().stacksTo(1)));
 
+	/** 戏神道：戏袍（胸甲位戏道通用红金戏服，强化登台演艺与入戏手感） */
+	public static final Item OPERA_ROBE = reg("opera_robe", new OperaRobeItem(new Item.Properties().durability(240)));
+
 	/** 医神道：金疮绷带（受伤时包扎回血/救治他人） */
 	public static final Item MEDICAL_BANDAGE = reg("medical_bandage", new MedicalBandageItem(new Item.Properties().stacksTo(16)));
 
@@ -172,6 +175,7 @@ public final class XishenItems {
 			entries.accept(GRAY_STONE_SWORD);
 			entries.accept(FLESH_SWORD);
 			entries.accept(OPERA_MASK);
+			entries.accept(OPERA_ROBE);
 			entries.accept(FIVE_VENOM_WINE);
 		});
 		ItemGroupEvents.modifyEntriesEvent(CreativeModeTabs.TOOLS_AND_UTILITIES).register(entries -> {
@@ -185,6 +189,7 @@ public final class XishenItems {
 			entries.accept(FLESH_HOE);
 			entries.accept(FLESH_BOAT);
 			entries.accept(OPERA_MASK);
+			entries.accept(OPERA_ROBE);
 			entries.accept(MEDICAL_BANDAGE);
 			entries.accept(HERBAL_POULTICE);
 			entries.accept(CARVING_KNIFE);

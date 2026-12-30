@@ -32,7 +32,7 @@ import net.minecraft.world.phys.Vec3;
  * 苦肉浊林原生眷属灾厄 —— 苦肉根株（浊灾眷属）。
  *
  * <p>原著设定：介于动植物之间的畸变血肉花株，扎根林中不轻易移动、生命力极强且依赖汲取养分；
- * 近身 4 格挥击抽血自愈，4~14 格喷吐腐肉毒孢汲取饥饿与生命，对兵神道行者存在原著克制。
+ * 近身 4 格挥击抽血自愈，4~14 格喷吐腐肉毒孢汲取饥饿与生命，对力神道行者具备原著消耗克制。
  */
 public class RotFleshStalkEntity extends Monster {
 	private int attackCooldown = 0;
@@ -101,8 +101,8 @@ public class RotFleshStalkEntity extends Monster {
 		if (distSq <= 16.0) {
 			// 近身触须重击 + 汲血自愈
 			this.attackCooldown = 24;
-			boolean isBing = target instanceof Player p && PathAttachments.get(p).isChosen(PathType.BING);
-			float dmg = isBing ? 13.5F : 11.0F;
+			boolean isLi = target instanceof Player p && PathAttachments.get(p).isChosen(PathType.LI);
+			float dmg = isLi ? 13.5F : 11.0F;
 			if (target.hurt(this.damageSources().mobAttack(this), dmg)) {
 				this.heal(4.5F);
 				target.addEffect(new MobEffectInstance(MobEffects.HUNGER, 100, 1));

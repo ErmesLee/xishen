@@ -78,15 +78,17 @@ public class OperaMaskItem extends Item implements Equipable {
 				}
 				int xiLv = PathAttachments.get(serverPlayer).level(PathType.XI);
 				boolean awakenedXi = xiLv >= 1;
+				boolean wearingRobe = OperaRobeItem.isWearing(serverPlayer);
 				sl.sendParticles(ParticleTypes.NOTE, player.getX(), player.getY() + 2.1, player.getZ(),
-						6 + watchers * 2, 0.7, 0.4, 0.7, 0.5);
+						6 + watchers * 2 + (wearingRobe ? 4 : 0), 0.7, 0.4, 0.7, 0.5);
 				if (awakenedXi) {
 					sl.sendParticles(ParticleTypes.FIREWORK, player.getX(), player.getY() + 1.5, player.getZ(),
-							8 + xiLv * 2, 0.5, 0.5, 0.5, 0.08);
-					// 3 阶起：登台喝彩转化为自身战意爆发；6 阶起震慑敌对观众使其失神虚弱
+							8 + xiLv * 2 + (wearingRobe ? 6 : 0), 0.5, 0.5, 0.5, 0.08);
+					// 3 阶起：登台喝彩转化为自身战意爆发（穿戴戏袍额外延长增益）；6 阶起震慑敌对观众使其失神虚弱
+					int stageDur = 140 + xiLv * 15 + (wearingRobe ? 60 : 0);
 					if (xiLv >= 3) {
-						serverPlayer.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 140 + xiLv * 15, xiLv >= 7 ? 2 : 1));
-						serverPlayer.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 140 + xiLv * 15, 1));
+						serverPlayer.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, stageDur, xiLv >= 7 ? 2 : 1));
+						serverPlayer.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, stageDur, 1));
 					}
 					if (xiLv >= 6) {
 						for (LivingEntity watcher : audience) {
@@ -102,7 +104,7 @@ public class OperaMaskItem extends Item implements Equipable {
 				level.playSound(null, player.getX(), player.getY(), player.getZ(),
 						SoundEvents.EXPERIENCE_ORB_PICKUP, SoundSource.PLAYERS, 0.7F, 1.4F);
 
-				int gain = PathValues.XI_PER_PERFORM_BASE + (watchers - 1);
+				int gain = PathValues.XI_PER_PERFORM_BASE + (watchers - 1) + (wearingRobe ? 2 : 0);
 				PathProficiency.gain(serverPlayer, PathType.XI, gain);
 				player.getCooldowns().addCooldown(this, 200); // 10 秒冷却
 				serverPlayer.displayClientMessage(Component.translatable("message.xishen.opera.applause", watchers, gain)

@@ -32,7 +32,7 @@ import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
 
 /**
- * 叹息旷野原生眷属灾厄 —— 叹息骨狼（息灾眷属）。
+ * 叹息旷野原生眷属灾厄 —— 骸骨苍狼（息灾眷属）。
  *
  * <p>原著设定：平原骨架巨兽，适应极端天气、速度快、力量大；接入 {@code #minecraft:undead} 标签可与巫神道镇魂法器联动，
  * 扑咬附带强击退与叹息虚弱，对巧神道行者具备原著克制压迫。

@@ -89,6 +89,28 @@ public final class PathDomainManager {
 		return d == null ? 0 : Math.max(0, d.remainingTicks);
 	}
 
+	/** 玩家当前是否正展开任意四阶/高阶领域且身处其中 */
+	public static boolean isProtectedByOwnDomain(ServerPlayer player) {
+		ActiveDomain d = ACTIVE_DOMAINS.get(player.getUUID());
+		if (d == null || d.remainingTicks <= 0 || !d.dimension.equals(player.level().dimension())) {
+			return false;
+		}
+		return player.position().distanceToSqr(d.center) <= (d.radius + 3.0) * (d.radius + 3.0);
+	}
+
+	/** 玩家是否正身处任意有效【弥留之国】领域中（原著：群体不死特性） */
+	public static boolean isInLingeringRealm(ServerPlayer player) {
+		for (ActiveDomain d : ACTIVE_DOMAINS.values()) {
+			if (d.remainingTicks > 0
+					&& d.route.domainStyle() == PathRoute.DomainStyle.LINGERING_REALM
+					&& d.dimension.equals(player.level().dimension())
+					&& player.position().distanceToSqr(d.center) <= d.radius * d.radius) {
+				return true;
+			}
+		}
+		return false;
+	}
+
 	/** 展开一条新的四阶/高阶神道领域，返回持续 tick 数 */
 	public static int deployDomain(ServerPlayer player, PathRoute route, int lv) {
 		double radius = lv >= 9 ? 16.0 : (lv >= 7 ? 12.0 : 9.0);
@@ -261,6 +283,27 @@ public final class PathDomainManager {
 					PathCombatHandler.dealExtraPathDamage(owner, e, tickDmg * 1.05F, false);
 				}
 			}
+			case ZHIGE_DOMAIN -> {
+				// 【止戈之域】（八阶檀心）：强行压制域内一切兵刃杀意并开启反震护盾
+				if (ownerInside) {
+					PathCombatHandler.grantKarmaShield(owner.getUUID(), now + 35L);
+				}
+				for (LivingEntity e : enemies) {
+					e.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 45, 4));
+					e.addEffect(new MobEffectInstance(MobEffects.DIG_SLOWDOWN, 45, 3));
+					e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 45, 2));
+					PathCombatHandler.dealExtraPathDamage(owner, e, tickDmg * 0.75F, true);
+				}
+			}
+			case WANYU_DOMAIN -> {
+				// 【万御兵域】：切割拆解周遭砖石凝成百吨巨手持续碾压敌群
+				for (LivingEntity e : enemies) {
+					e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40, 3));
+					e.push(0, -0.55, 0);
+					PathCombatHandler.dealExtraPathDamage(owner, e, tickDmg * 1.20F, false);
+					sl.sendParticles(ParticleTypes.EXPLOSION, e.getX(), e.getY() + 0.6, e.getZ(), 1, 0.2, 0.2, 0.2, 0);
+				}
+			}
 			case AREA_THEFT -> {
 				// 【范围盗取】：抽走域内敌怪生命与正面状态
 				for (LivingEntity e : enemies) {
@@ -311,17 +354,17 @@ public final class PathDomainManager {
 				}
 			}
 			case LINGERING_REALM -> {
-				// 【弥留之国】：翡翠净土，大额群疗+清除普通灰蚀+净化负面+重创亡灵
+				// 【弥留之国】（原著核心机制）：一经开启无法移动且不具备任何杀伤力，但赋予域内全员【群体不死】+ 强力回生与灰界污染净化
+				owner.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 35, 6, true, false, false));
+				owner.setDeltaMovement(0.0, Math.min(0.0, owner.getDeltaMovement().y), 0.0);
 				for (LivingEntity ally : allies) {
-					ally.heal(3.5F + lv * 0.8F);
+					ally.heal(4.5F + lv * 0.9F);
 					ally.removeEffect(net.minecraft.core.registries.BuiltInRegistries.MOB_EFFECT.wrapAsHolder(XishenMod.GRAY_EROSION));
 					ally.removeEffect(MobEffects.POISON);
 					ally.removeEffect(MobEffects.WITHER);
 					ally.removeEffect(MobEffects.BLINDNESS);
-				}
-				for (LivingEntity e : enemies) {
-					float mult = e.getType().is(EntityTypeTags.UNDEAD) ? 1.65F : 0.75F;
-					PathCombatHandler.dealExtraPathDamage(owner, e, tickDmg * mult, true);
+					ally.removeEffect(MobEffects.CONFUSION);
+					sl.sendParticles(ParticleTypes.HAPPY_VILLAGER, ally.getX(), ally.getY() + 1.0, ally.getZ(), 3, 0.3, 0.4, 0.3, 0.02);
 				}
 			}
 			case EMBROIDERY_KINGDOM -> {
@@ -383,6 +426,20 @@ public final class PathDomainManager {
 					arrow.setBaseDamage(4.0 + lv * 1.6);
 					arrow.pickup = Arrow.Pickup.CREATIVE_ONLY;
 					sl.addFreshEntity(arrow);
+				}
+			}
+			case INTERLAYER_DOMAIN -> {
+				// 【空间夹层】（原著弈道·躲猫猫）：隐匿自身并随机抽离域内敌怪给予虚空偷袭
+				if (ownerInside) {
+					owner.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 35, 0, true, false, false));
+					owner.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 35, 2, true, false, false));
+				}
+				for (LivingEntity e : enemies) {
+					e.addEffect(new MobEffectInstance(MobEffects.DARKNESS, 45, 0));
+					if (e instanceof Mob m) {
+						m.setTarget(null);
+					}
+					PathCombatHandler.dealExtraPathDamage(owner, e, tickDmg * 0.95F, true);
 				}
 			}
 			case LAW_POEM_DOMAIN -> {
@@ -558,23 +615,29 @@ public final class PathDomainManager {
 					PathCombatHandler.dealExtraPathDamage(owner, e, tickDmg * 0.95F, true);
 				}
 			}
-			case NIGHT_ASSASSIN_DOMAIN -> {
-				// 【暗夜刺杀域】：隐身突袭 + 致盲敌怪
+			case MAOHUA_TIME_GAP -> {
+				// 【卯花时刻】（原著娼神道·刺客领域）：撕开时间间隙，极度滞缓冰封域内敌方时间流速！
 				if (ownerInside) {
 					owner.addEffect(new MobEffectInstance(MobEffects.INVISIBILITY, 35, 0, true, false, false));
 					owner.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 35, 2, true, false, false));
 				}
 				for (LivingEntity e : enemies) {
-					e.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 40, 0));
+					e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 40, 7));
+					e.addEffect(new MobEffectInstance(MobEffects.DIG_SLOWDOWN, 40, 4));
+					e.setDeltaMovement(0.0, Math.min(0.0, e.getDeltaMovement().y * 0.1), 0.0);
 					PathCombatHandler.dealExtraPathDamage(owner, e, tickDmg * 0.95F, true);
 				}
 			}
-			case ALLURE_MIRAGE -> {
-				// 【倾城幻域】：绯红迷雾令非Boss互殴，Boss深度易伤
-				provokeInfighting(enemies);
+			case QUNCHANG_FREEZE -> {
+				// 【群娼】（原著无形定格领域）：令域内所有敌怪如提线木偶般瞬间彻底僵硬定格并失去反抗能力！
 				for (LivingEntity e : enemies) {
-					e.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 40, 2));
-					PathCombatHandler.dealExtraPathDamage(owner, e, tickDmg * 0.90F, true);
+					e.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SLOWDOWN, 45, 7));
+					e.addEffect(new MobEffectInstance(MobEffects.WEAKNESS, 45, 3));
+					e.setDeltaMovement(0.0, Math.min(0.0, e.getDeltaMovement().y), 0.0);
+					if (e instanceof Mob mob && mob.getMaxHealth() < 260.0F) {
+						mob.setTarget(null);
+					}
+					PathCombatHandler.dealExtraPathDamage(owner, e, tickDmg * 0.85F, true);
 				}
 				if (!enemies.isEmpty()) {
 					owner.heal(Math.min(6.0F, 1.0F + enemies.size() * 0.7F));
@@ -639,13 +702,14 @@ public final class PathDomainManager {
 	private static ParticleOptions primaryParticle(PathRoute.DomainStyle style) {
 		return switch (style) {
 			case OPERA_CUT, OPERA_STAGE, BLOOD_THEATER, AVICI_INFERNO, EMBROIDERY_KINGDOM -> ParticleTypes.CRIMSON_SPORE;
-			case LION_FORTUNE, JUDGEMENT_COURT, LAW_POEM_DOMAIN, BAGUA_DOMAIN -> ParticleTypes.END_ROD;
+			case LION_FORTUNE, JUDGEMENT_COURT, LAW_POEM_DOMAIN, BAGUA_DOMAIN, ZHIGE_DOMAIN -> ParticleTypes.END_ROD;
 			case LINGERING_REALM, FERTILE_DOMAIN, NEEDLE_SANCTUARY -> ParticleTypes.HAPPY_VILLAGER;
 			case SPIRIT_ALTAR, CORPSE_DOMAIN -> ParticleTypes.SOUL_FIRE_FLAME;
 			case STORM_DOMAIN, HEAVEN_SLAY_DOMAIN -> ParticleTypes.ELECTRIC_SPARK;
-			case INK_SCROLL_DOMAIN, NIGHT_ASSASSIN_DOMAIN -> ParticleTypes.SQUID_INK;
-			case ALLURE_MIRAGE -> ParticleTypes.HEART;
+			case INK_SCROLL_DOMAIN, MAOHUA_TIME_GAP, INTERLAYER_DOMAIN -> ParticleTypes.SQUID_INK;
+			case QUNCHANG_FREEZE -> ParticleTypes.HEART;
 			case MIASMA_DOMAIN -> ParticleTypes.WARPED_SPORE;
+			case WANYU_DOMAIN -> ParticleTypes.CRIT;
 			default -> ParticleTypes.ENCHANT;
 		};
 	}

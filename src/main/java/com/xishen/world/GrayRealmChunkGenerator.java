@@ -261,6 +261,30 @@ public class GrayRealmChunkGenerator extends ChunkGenerator {
 						chunk.setBlockState(pos, desired, false);
 					}
 				}
+
+				// 禁忌之海极寒冻海着装：沿岸冰架、漂浮海冰与礁岛薄雪
+				if ("forbidden_sea".equals(col.regionId())) {
+					if (col.waterY() > surfaceY) {
+						double iceNoise = GrayRealmNoise.fbm2(seed ^ 0x4F2A1189L, wx * 0.032, wz * 0.032, 3);
+						double coastalBoost = (1.0 - col.interiorWeight()) * 0.28;
+						double score = iceNoise + coastalBoost;
+						if (score > 0.26) {
+							pos.set(wx, col.waterY(), wz);
+							BlockState ice = score > 0.46
+									? Blocks.PACKED_ICE.defaultBlockState()
+									: Blocks.ICE.defaultBlockState();
+							chunk.setBlockState(pos, ice, false);
+						}
+					} else if (slope <= 3 && surfaceY + 1 < chunk.getMaxBuildHeight()) {
+						double snowNoise = GrayRealmNoise.fbm2(seed ^ 0x7712A3CDL, wx * 0.06, wz * 0.06, 2);
+						if (snowNoise > 0.05) {
+							pos.set(wx, surfaceY + 1, wz);
+							if (chunk.getBlockState(pos).isAir()) {
+								chunk.setBlockState(pos, Blocks.SNOW.defaultBlockState(), false);
+							}
+						}
+					}
+				}
 			}
 		}
 	}

@@ -1,6 +1,10 @@
 package com.xishen.entity;
 
+import com.xishen.item.OperaMaskItem;
+import com.xishen.item.OperaRobeItem;
 import com.xishen.path.PathAttachments;
+import com.xishen.path.PathData;
+import com.xishen.path.PathRoute;
 import com.xishen.path.PathType;
 
 import net.minecraft.core.BlockPos;
@@ -63,7 +67,16 @@ public class AbyssShadowBugEntity extends Monster {
 		this.goalSelector.addGoal(7, new RandomLookAroundGoal(this));
 
 		this.targetSelector.addGoal(1, new HurtByTargetGoal(this).setAlertOthers());
-		this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, true));
+		this.targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, 10, true, false, candidate -> {
+			if (!(candidate instanceof Player player)) {
+				return false;
+			}
+			if ((OperaRobeItem.isWearing(player) || OperaMaskItem.isWearing(player))
+					&& PathAttachments.get(player).chosenRoute() == PathRoute.XI_NIUQU) {
+				return false;
+			}
+			return true;
+		}));
 		this.targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(this, LivingEntity.class, 15, true, false,
 				e -> GrayCalamityEntity.isRivalFaction(CalamitySpec.Faction.GHOST_ABYSS, e)));
 	}
@@ -89,9 +102,12 @@ public class AbyssShadowBugEntity extends Monster {
 		boolean hit = super.doHurtTarget(target);
 		if (hit && target instanceof LivingEntity living) {
 			living.addEffect(new MobEffectInstance(MobEffects.BLINDNESS, 50, 0));
-			if (living instanceof Player player && PathAttachments.get(player).isChosen(PathType.XI)) {
-				// 嘲灾眷属对戏神道的宿命压迫：额外轻微精神震颤
-				living.addEffect(new MobEffectInstance(MobEffects.CONFUSION, 60, 0));
+			if (living instanceof Player player) {
+				PathData data = PathAttachments.get(player);
+				if (data.isChosen(PathType.XI) && data.chosenRoute() != PathRoute.XI_NIUQU) {
+					// 嘲灾眷属对戏神道的宿命压迫：额外轻微精神震颤（扭曲戏神道豁免）
+					living.addEffect(new MobEffectInstance(MobEffects.CONFUSION, 60, 0));
+				}
 			}
 			if (this.level() instanceof ServerLevel sl) {
 				sl.sendParticles(ParticleTypes.CRIMSON_SPORE,
