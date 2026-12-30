@@ -122,6 +122,17 @@ public final class XishenItems {
 	/** 鬼嘲深渊特产：五毒酒（五大毒首掉落，饮用后狂暴增益伴随短暂眩晕） */
 	public static final Item FIVE_VENOM_WINE = reg("five_venom_wine", new FiveVenomWineItem(new Item.Properties().stacksTo(16)));
 
+	// ---------------------------------------------------------------- 灰界交汇专属道具
+
+	/** 灾厄探测仪（原著第 3/7 章：探测交汇点方位与 96 格内最高灾厄阶位） */
+	public static final Item CALAMITY_DETECTOR = reg("calamity_detector", new CalamityDetectorItem(new Item.Properties().stacksTo(1)));
+
+	/** 镇界封印（削弱并提前封堵灰界交汇点，返还经验与熟练度） */
+	public static final Item BREACH_SEAL = reg("breach_seal", new BreachSealItem(new Item.Properties().stacksTo(16)));
+
+	/** 赤星引香（主世界主动引动灰界交汇；灰界内使用则引出回程旋涡雏形） */
+	public static final Item CRIMSON_BEACON_INCENSE = reg("crimson_beacon_incense", new CrimsonBeaconIncenseItem(new Item.Properties().stacksTo(16)));
+
 	// ---------------------------------------------------------------- 灰界原生生物刷怪蛋（32 种）
 
 	public static final Item ABYSS_SHADOW_BUG_SPAWN_EGG = reg("abyss_shadow_bug_spawn_egg",
@@ -202,6 +213,9 @@ public final class XishenItems {
 			entries.accept(SHAMAN_BELL);
 			entries.accept(LOCKPICK);
 			entries.accept(ALLURE_INCENSE);
+			entries.accept(CALAMITY_DETECTOR);
+			entries.accept(BREACH_SEAL);
+			entries.accept(CRIMSON_BEACON_INCENSE);
 		});
 	}
 

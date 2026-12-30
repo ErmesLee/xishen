@@ -11,6 +11,7 @@ import com.xishen.path.PathNetworking;
 import com.xishen.path.PathProficiency;
 import com.xishen.effect.GrayErosionEdgeEffect;
 import com.xishen.effect.GrayErosionEffect;
+import com.xishen.world.GrayConvergenceManager;
 import com.xishen.world.GrayRealmBiomeSource;
 import com.xishen.world.GrayRealmCommands;
 import com.xishen.world.GrayRealmChunkGenerator;
@@ -75,6 +76,8 @@ public class XishenMod implements ModInitializer {
 
 		// 灰界环境驱动：每秒扫描灰界里的活物并挂效果
 		GrayRealmTicker.init();
+		// 灰界交汇系统：天象诱发、三声灾钟、双向穿越与封堵闭环
+		GrayConvergenceManager.register();
 
 		LOGGER.info("戏神（xishen）已加载");
 	}

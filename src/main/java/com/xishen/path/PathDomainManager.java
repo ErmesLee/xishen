@@ -2,6 +2,7 @@ package com.xishen.path;
 
 import com.xishen.XishenMod;
 import com.xishen.entity.PuppetEntity;
+import com.xishen.world.GrayConvergenceManager;
 
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
 
@@ -132,6 +133,8 @@ public final class PathDomainManager {
 		String prefix = lv >= 9 ? "【半神领域 · " + domainTitle + "】" : "【四阶领域 · " + domainTitle + "】";
 		player.sendSystemMessage(Component.translatable("message.xishen.skill.domain_cast", prefix, (int) radius)
 				.withStyle(lv >= 9 ? ChatFormatting.GOLD : ChatFormatting.LIGHT_PURPLE, ChatFormatting.BOLD));
+		// 四阶及以上领域可镇压并削弱附近的灰界交汇点
+		GrayConvergenceManager.onDomainDeployed(player, route, lv);
 		return duration;
 	}
 
