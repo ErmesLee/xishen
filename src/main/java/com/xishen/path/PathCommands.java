@@ -397,7 +397,7 @@ public final class PathCommands {
 			}
 		}
 		String msg = String.format(
-				"MobPath stats in %s -> Enforcers(IronGolem): %d/%d (target 85%%, T4-8), Villagers: %d/%d (target 28%%), HumanoidMonsters: %d/%d (target 12%%)",
+				"MobPath stats in %s -> Enforcers(IronGolem): %d/%d (target 85%%, T4-8), Villagers: %d/%d (target 8%%), HumanoidMonsters: %d/%d (target 4%%)",
 				level.dimension().location(), eAwakened, eTotal, vAwakened, vTotal, mAwakened, mTotal);
 		context.getSource().sendSuccess(() -> Component.literal(msg), false);
 		return eAwakened + vAwakened + mAwakened;

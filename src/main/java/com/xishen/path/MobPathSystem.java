@@ -72,8 +72,8 @@ import java.util.concurrent.ConcurrentHashMap;
  * <ul>
  *   <li><b>仅限原版人形生物（对标原著执法官与界域居民体系）</b>：
  *       铁傀儡·村落执法官（85%，起步 4~8 阶，专属重装执法官秘技与大范围领域） &gt;
- *       村民 / 流浪商人（28%，1~8 阶） &gt;
- *       人形怪物（僵尸系 / 骷髅系 / 灾厄村民系 / 女巫 / 猪灵系 / 末影人，12%，1~8 阶）</li>
+ *       村民 / 流浪商人（8%，平民中的佼佼者，1~8 阶） &gt;
+ *       人形怪物（僵尸系 / 骷髅系 / 灾厄村民系 / 女巫 / 猪灵系 / 末影人，4%，1~8 阶）</li>
  *   <li><b>严格排除非人形生物、灰界灾厄与原版 Boss</b>：猪、牛、羊、苦力怕、蜘蛛、史莱姆、恶魂等非人形生物，以及 {@code xishen:*}、{@code #xishen:gray_realm_immune}、
  *       木偶实体、末影龙、凋灵、监守者绝不会觉醒人类神道；随机池排除陈伶彩蛋路径 {@link PathRoute#XI_NIUQU}</li>
  *   <li><b>无重复抽取、轻量存档</b>：首次加载判定后写入 {@code xishen_path_checked} 标签，仅对觉醒个体挂载持久化附件</li>
@@ -91,14 +91,14 @@ public final class MobPathSystem {
 	/** 标记实体当前的自定义名称由本系统自动生成，避免覆盖玩家命名牌 */
 	public static final String TAG_AUTO_NAME = "xishen_path_autoname";
 
-	/** 铁傀儡·村落执法官觉醒概率（对标原著极光城执法官全员神道，最高档且起步 4~8 阶） */
+	/** 铁傀儡·村落执法官觉醒概率（对标原著极光城执法官大概率神道，起步 4~8 阶） */
 	public static final double CHANCE_ENFORCER = 0.85D;
 
-	/** 村民与流浪商人觉醒概率（次高） */
-	public static final double CHANCE_VILLAGER = 0.28D;
+	/** 村民与流浪商人觉醒概率（原著中神道者属平民佼佼者，保持稀缺感） */
+	public static final double CHANCE_VILLAGER = 0.08D;
 
 	/** 原版人形怪物觉醒概率（僵尸/骷髅/灾厄村民/女巫/猪灵/末影人） */
-	public static final double CHANCE_MONSTER = 0.12D;
+	public static final double CHANCE_MONSTER = 0.04D;
 
 	private static final ResourceLocation MOD_HEALTH = XishenMod.id("mob_path_health");
 	private static final ResourceLocation MOD_ATTACK = XishenMod.id("mob_path_attack");
